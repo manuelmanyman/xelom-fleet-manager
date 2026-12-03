@@ -11,6 +11,7 @@
   <link rel="apple-touch-icon" href="app-icon-black.png" sizes="192x192">
   <link rel="manifest" href="manifest.json">
   <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
+  <link rel="stylesheet" href="planner.css"/>
   <style>
     * {
       -webkit-tap-highlight-color: transparent;
@@ -1355,6 +1356,7 @@
       <div class="dropdown-menu" id="settingsMenu">
         <button onclick="syncMarkers()">🔄 Sync</button>
         <button onclick="openReworkModal()">➕ Add Rework</button>
+        <button onclick="window.__planner && window.__planner.openSettings()">🗓 Planner settings</button>
         <button onclick="removeAllMarkers()">🗑️ Remove all</button>
       </div>
     </div>
@@ -1483,6 +1485,7 @@
     import * as L from "https://unpkg.com/leaflet@1.9.4/dist/leaflet-src.esm.js";
     import { initializeApp } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-app.js";
     import { getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot, updateDoc } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-firestore.js";
+    import { initPlanner } from "./planner-main.js";
 
     const firebaseConfig = {
       apiKey: "AIzaSyC65oOEKTqlMZUNqdegRHfsA_GZS7jBvxk",
@@ -2542,6 +2545,7 @@
       }
       
       setupAddressPhoneLinks(popupEl);
+      if (window.__planner) window.__planner.decoratePopup(popupEl, marker, type);
 
       // Save button
       const saveBtn = popupEl.querySelector('#saveBtn');
@@ -3026,6 +3030,7 @@
           
           data.reworks = data.reworks || [];
           data.reworks.push(text);
+          if (window.__planner) window.__planner.onReworkAdded(marker.options.markerId, text);
           input.value = '';
           
           reworkList.innerHTML = renderReworkList(data.reworks);
@@ -3063,6 +3068,7 @@
         cb.addEventListener('change', () => {
           const index = parseInt(cb.dataset.index);
           const completedRework = data.reworks.splice(index, 1)[0];
+          if (window.__planner) window.__planner.onReworkCompleted(marker.options.markerId, completedRework);
           
           // Move to completed reworks
           data.completedReworks = data.completedReworks || [];
@@ -3098,6 +3104,7 @@
             `;
             
             setupReworkHandlers(popupEl, data, marker);
+            if (window.__planner) window.__planner.decoratePopup(popupEl, marker, marker.options.markerType);
           }
         });
       });
@@ -3512,6 +3519,9 @@
       document.querySelectorAll('.dropdown-menu').forEach(m => m.classList.remove('show'));
     };
 
+    // Service planner (calendar + gantt)
+    initPlanner({ map, L, db, getAll: () => allMarkersData, getMarkers: () => markersMap });
+
     // Firebase realtime sync
     onSnapshot(collection(db, "markers"), (snapshot) => {
       const dbIds = new Set();
@@ -3531,6 +3541,7 @@
         }
       }
       applyFilters();
+      if (window.__planner) window.__planner.markersChanged();
     });
 
     // Layer Filters
@@ -3756,6 +3767,7 @@
         if (!data.reworks.includes(reworkName)) {
           data.reworks.push(reworkName);
           await saveMarker(id, 'groomer', L.latLng(markerData.lat, markerData.lng), data);
+          if (window.__planner) await window.__planner.onReworkAdded(id, reworkName, 'bulk');
           count++;
         }
       }
@@ -3790,6 +3802,7 @@
         if (!data.reworks.includes(reworkName)) {
           data.reworks.push(reworkName);
           await saveMarker(id, 'charger', L.latLng(markerData.lat, markerData.lng), data);
+          if (window.__planner) await window.__planner.onReworkAdded(id, reworkName, 'bulk');
           count++;
         }
       }
