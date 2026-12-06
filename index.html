@@ -1,17 +1,19 @@
 <!DOCTYPE html>
 <html>
 <head>
-  <title>Xelom Fleet Manager - Eta</title>
+  <title>Xelom Fleet Manager</title>
+  <script>(function(){try{var t=localStorage.getItem("xelom-theme");if(!t)t=matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";document.documentElement.dataset.theme=t;}catch(e){document.documentElement.dataset.theme="dark";}})();</script>
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="theme-color" content="#000000">
+  <meta name="theme-color" content="#121315">
   <link rel="icon" type="image/png" href="app-icon-black.png" sizes="192x192">
   <link rel="apple-touch-icon" href="app-icon-black.png" sizes="192x192">
   <link rel="manifest" href="manifest.json">
   <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
   <link rel="stylesheet" href="planner.css"/>
+  <link rel="stylesheet" href="app.css"/>
   <style>
     * {
       -webkit-tap-highlight-color: transparent;
@@ -24,8 +26,8 @@
     }
     
     body { 
-      background: black; 
-      color: white; 
+      background:var(--page); 
+      color:var(--text); 
       font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; 
       margin: 0;
       touch-action: manipulation;
@@ -42,7 +44,7 @@
       font-size: 18px;
       position: relative;
       z-index: 1001;
-      background: black;
+      background:var(--page);
     }
     
     /* Fixed: Logo text styling - no gap between X and elom */
@@ -52,7 +54,7 @@
     }
     
     .logo-text .logo-x {
-      color: #ffcc00;
+      color:var(--accent-text);
     }
     
     #map { 
@@ -63,10 +65,10 @@
     
     .search {
       padding: 8px 12px;
-      border-radius: 6px;
-      border: 2px solid #ffcc00;
-      background: #121212;
-      color: #fff;
+      border-radius:6px;
+      border:2px solid var(--accent);
+      background:var(--bg-1);
+      color:var(--text);
       font-size: 16px;
       flex: 1;
       min-width: 100px;
@@ -75,10 +77,10 @@
     
     .filter-btn {
       padding: 8px 14px;
-      border-radius: 6px;
-      border: 2px solid #ffcc00;
-      background: #222;
-      color: #ffcc00;
+      border-radius:6px;
+      border:2px solid var(--accent);
+      background:var(--bg-3);
+      color:var(--accent-text);
       font-size: 14px;
       font-weight: 600;
       cursor: pointer;
@@ -88,13 +90,13 @@
     }
     
     .filter-btn.active {
-      background: #ffcc00;
-      color: #222;
+      background:var(--accent);
+      color:#222;
     }
     
     .filter-btn:hover, .filter-btn:active {
-      background: #ffe066;
-      color: #222;
+      background:var(--accent-hover);
+      color:#222;
     }
     
     .topbar {
@@ -111,10 +113,10 @@
     }
     
     .dropdown > button {
-      background: #121212;
-      border: 2px solid #ffcc00;
-      border-radius: 8px;
-      color: white;
+      background:var(--bg-1);
+      border:2px solid var(--accent);
+      border-radius:8px;
+      color:var(--text);
       padding: 8px;
       cursor: pointer;
       font-size: 20px;
@@ -130,9 +132,9 @@
       position: absolute;
       right: 0;
       top: 48px;
-      background: #1e1e1e;
-      border: 1px solid #ffcc00;
-      border-radius: 8px;
+      background:var(--bg-2);
+      border:1px solid var(--accent);
+      border-radius:8px;
       display: none;
       flex-direction: column;
       min-width: 180px;
@@ -146,9 +148,9 @@
     
     .dropdown-menu label, .dropdown-menu button {
       padding: 14px 16px;
-      border: none;
-      background: none;
-      color: white;
+      border:none;
+      background:none;
+      color:var(--text);
       text-align: left;
       cursor: pointer;
       font-size: 16px;
@@ -162,13 +164,13 @@
     
     .dropdown-menu label:hover, .dropdown-menu button:hover,
     .dropdown-menu label:active, .dropdown-menu button:active { 
-      background: #333; 
+      background:var(--bg-3); 
     }
     
     .dropdown-menu input[type="checkbox"] {
       width: 20px;
       height: 20px;
-      accent-color: #ffcc00;
+      accent-color:var(--accent-text);
     }
     
     .toolbar {
@@ -185,9 +187,9 @@
       width: 52px; 
       height: 52px;
       /* Fixed size for toolbar icons - map marker icons use dynamic sizing */
-      background: #121212;
-      border: 2px solid #ffcc00;
-      border-radius: 10px;
+      background:var(--bg-1);
+      border:2px solid var(--accent);
+      border-radius:10px;
       cursor: grab;
       object-fit: contain;
       user-select: none;
@@ -203,9 +205,9 @@
     .toolbar .warehouse-btn {
       width: 52px;
       height: 52px;
-      background: #121212;
-      border: 2px solid #ffcc00;
-      border-radius: 10px;
+      background:var(--bg-1);
+      border:2px solid var(--accent);
+      border-radius:10px;
       cursor: grab;
       display: flex;
       align-items: center;
@@ -229,8 +231,8 @@
       left: 0;
       right: 0;
       bottom: 0;
-      background: #121212;
-      color: #f1f1f1;
+      background:var(--bg-1);
+      color:var(--text);
       z-index: 2000;
       overflow-y: auto;
       -webkit-overflow-scrolling: touch;
@@ -243,8 +245,8 @@
         right: auto;
         bottom: auto;
         transform: translate(-50%, -50%);
-        border: 2px solid #ffcc00;
-        border-radius: 12px;
+        border:2px solid var(--accent);
+        border-radius:12px;
         box-shadow: 0 4px 20px rgba(0,0,0,0.8);
         min-width: 420px;
         max-width: 700px;
@@ -272,10 +274,10 @@
       top: 12px;
       right: 16px;
       font-size: 32px;
-      color: #ffcc00;
-      background: #121212;
-      border: 2px solid #ffcc00;
-      border-radius: 50%;
+      color:var(--accent-text);
+      background:var(--bg-1);
+      border:2px solid var(--accent);
+      border-radius:50%;
       width: 44px;
       height: 44px;
       display: flex;
@@ -290,28 +292,28 @@
     @media (min-width: 600px) {
       .custom-popup .close-btn {
         position: absolute;
-        background: none;
-        border: none;
+        background:none;
+        border:none;
         width: auto;
         height: auto;
       }
     }
     
     .popup-form {
-      background: #121212;
-      color: #f1f1f1;
+      background:var(--bg-1);
+      color:var(--text);
       font-size: 15px;
       padding: 0;
-      border-radius: 12px;
+      border-radius:12px;
       box-sizing: border-box;
-      border: none;
+      border:none;
     }
     
     .popup-form label {
       display: block;
       margin-top: 12px;
       margin-bottom: 6px;
-      color: #ffcc00;
+      color:var(--accent-text);
       font-size: 13px;
       font-weight: 600;
     }
@@ -321,10 +323,10 @@
       max-width: 100%;
       box-sizing: border-box;
       padding: 12px;
-      border-radius: 8px;
-      border: 1px solid #333;
-      background: #1e1e1e;
-      color: #f1f1f1;
+      border-radius:8px;
+      border:1px solid var(--line-2);
+      background:var(--bg-2);
+      color:var(--text);
       font-size: 16px;
       margin-bottom: 8px;
       transition: border-color 0.2s;
@@ -333,13 +335,13 @@
     }
     
     .popup-form input:focus, .popup-form select:focus, .popup-form textarea:focus {
-      outline: none;
-      border-color: #ffcc00;
+      outline:none;
+      border-color:var(--accent);
       box-shadow: 0 0 4px #ffcc00;
     }
     
     .popup-form select {
-      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%23ffcc00' d='M6 8L1 3h10z'/%3E%3C/svg%3E");
+      background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%23ffcc00' d='M6 8L1 3h10z'/%3E%3C/svg%3E");
       background-repeat: no-repeat;
       background-position: right 12px center;
       padding-right: 36px;
@@ -355,8 +357,8 @@
       left: 0;
       right: 0;
       padding: 16px;
-      background: #121212;
-      border-top: 1px solid #333;
+      background:var(--bg-1);
+      border-top:1px solid var(--line-2);
       z-index: 2002;
     }
     
@@ -364,15 +366,15 @@
       .popup-actions {
         position: static;
         padding: 0;
-        background: none;
-        border-top: none;
+        background:none;
+        border-top:none;
       }
     }
     
     .btn {
       padding: 14px;
-      border-radius: 8px;
-      border: none;
+      border-radius:8px;
+      border:none;
       font-weight: 600;
       cursor: pointer;
       font-size: 16px;
@@ -380,18 +382,18 @@
       touch-action: manipulation;
     }
     
-    .save-btn { background: #ffcc00; color: black; }
-    .save-btn:hover, .save-btn:active { background: #ffe066; }
-    .remove-btn { background: #ef4444; color: white; }
-    .remove-btn:hover, .remove-btn:active { background: #ff6666; }
+    .save-btn { background:var(--accent); color:black; }
+    .save-btn:hover, .save-btn:active { background:var(--accent-hover); }
+    .remove-btn { background:#ef4444; color:var(--text); }
+    .remove-btn:hover, .remove-btn:active { background:#ff6666; }
     
     /* Change Location Button */
     .change-location-btn {
-      background: #3b82f6;
-      color: white;
-      border: none;
+      background:#3b82f6;
+      color:var(--text);
+      border:none;
       padding: 10px 16px;
-      border-radius: 6px;
+      border-radius:6px;
       cursor: pointer;
       font-weight: 600;
       font-size: 14px;
@@ -401,16 +403,16 @@
     }
     
     .change-location-btn:hover, .change-location-btn:active {
-      background: #2563eb;
+      background:#2563eb;
     }
     
     /* Location Archive Styles */
     .location-archive {
       margin-top: 16px;
       padding: 12px;
-      background: #1a1a1a;
-      border-radius: 8px;
-      border: 1px solid #333;
+      background:var(--bg-2);
+      border-radius:8px;
+      border:1px solid var(--line-2);
     }
     
     .location-archive-header {
@@ -418,7 +420,7 @@
       justify-content: space-between;
       align-items: center;
       cursor: pointer;
-      color: #ffcc00;
+      color:var(--accent-text);
       font-weight: 600;
       font-size: 14px;
     }
@@ -431,27 +433,27 @@
     }
     
     .location-archive-item {
-      background: #1e1e1e;
-      border: 1px solid #333;
-      border-radius: 6px;
+      background:var(--bg-2);
+      border:1px solid var(--line-2);
+      border-radius:6px;
       padding: 10px;
       margin-bottom: 8px;
     }
     
     .location-archive-item .location-name {
-      color: #ffcc00;
+      color:var(--accent-text);
       font-weight: 600;
       margin-bottom: 4px;
     }
     
     .location-archive-item .location-dates {
       font-size: 12px;
-      color: #888;
+      color:var(--muted);
     }
     
     .location-archive-item .location-address {
       font-size: 13px;
-      color: #aaa;
+      color:var(--muted);
       margin-top: 4px;
     }
     
@@ -459,13 +461,13 @@
     .skiarea-equipment-section {
       margin-top: 16px;
       padding: 12px;
-      background: #1a1a1a;
-      border-radius: 8px;
-      border: 1px solid #333;
+      background:var(--bg-2);
+      border-radius:8px;
+      border:1px solid var(--line-2);
     }
     
     .skiarea-equipment-header {
-      color: #ffcc00;
+      color:var(--accent-text);
       font-weight: 600;
       font-size: 14px;
       margin-bottom: 12px;
@@ -485,10 +487,10 @@
       align-items: center;
       gap: 10px;
       padding: 10px;
-      background: #1e1e1e;
-      border-radius: 6px;
+      background:var(--bg-2);
+      border-radius:6px;
       margin-bottom: 8px;
-      border: 1px solid #333;
+      border:1px solid var(--line-2);
     }
     
     .equipment-item img, .equipment-item .eq-icon {
@@ -510,32 +512,32 @@
     
     .equipment-item .equipment-serial {
       font-weight: 600;
-      color: #f1f1f1;
+      color:var(--text);
     }
     
     .equipment-item .equipment-type {
       font-size: 12px;
-      color: #888;
+      color:var(--muted);
       text-transform: capitalize;
     }
     
     .equipment-item .equipment-dates {
       font-size: 12px;
-      color: #888;
+      color:var(--muted);
     }
     
     .equipment-item.archived {
       opacity: 0.6;
-      border-style: dashed;
+      border-style:dashed;
     }
     
     .equipment-item .remove-eq-btn {
-      background: #ef4444;
-      color: white;
-      border: none;
+      background:#ef4444;
+      color:var(--text);
+      border:none;
       width: 28px;
       height: 28px;
-      border-radius: 50%;
+      border-radius:50%;
       cursor: pointer;
       font-size: 16px;
       display: flex;
@@ -547,9 +549,9 @@
     .add-equipment-form {
       margin-top: 12px;
       padding: 12px;
-      background: #222;
-      border-radius: 8px;
-      border: 1px solid #444;
+      background:var(--bg-3);
+      border-radius:8px;
+      border:1px solid var(--line-3);
     }
     
     .add-equipment-form .form-row {
@@ -567,11 +569,11 @@
     }
     
     .add-equipment-form .add-eq-btn {
-      background: #ffcc00;
-      color: #121212;
-      border: none;
+      background:var(--accent);
+      color:#121212;
+      border:none;
       padding: 12px 16px;
-      border-radius: 6px;
+      border-radius:6px;
       cursor: pointer;
       font-weight: 600;
       font-size: 14px;
@@ -580,7 +582,7 @@
     }
     
     .add-equipment-form .add-eq-btn:hover {
-      background: #ffe066;
+      background:var(--accent-hover);
     }
     
     /* Groomer popup styles */
@@ -602,9 +604,9 @@
       width: 80px;
       height: 80px;
       object-fit: contain;
-      border-radius: 8px;
-      border: 2px solid #ffcc00;
-      background: #222;
+      border-radius:8px;
+      border:2px solid var(--accent);
+      background:var(--bg-3);
       display: block;
     }
     
@@ -617,7 +619,7 @@
       display: block;
       margin-top: 8px;
       margin-bottom: 4px;
-      color: #ffcc00;
+      color:var(--accent-text);
       font-size: 13px;
       font-weight: 600;
     }
@@ -627,10 +629,10 @@
       max-width: 100%;
       box-sizing: border-box;
       padding: 12px;
-      border-radius: 6px;
-      border: 1px solid #333;
-      background: #1e1e1e;
-      color: #f1f1f1;
+      border-radius:6px;
+      border:1px solid var(--line-2);
+      background:var(--bg-2);
+      color:var(--text);
       font-size: 16px;
       margin-bottom: 8px;
       -webkit-appearance: none;
@@ -638,7 +640,7 @@
     }
     
     .groomer-popup-fields select {
-      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%23ffcc00' d='M6 8L1 3h10z'/%3E%3C/svg%3E");
+      background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%23ffcc00' d='M6 8L1 3h10z'/%3E%3C/svg%3E");
       background-repeat: no-repeat;
       background-position: right 12px center;
       padding-right: 36px;
@@ -666,7 +668,7 @@
       display: block;
       margin-top: 10px;
       margin-bottom: 4px;
-      color: #ffcc00;
+      color:var(--accent-text);
       font-size: 13px;
       font-weight: 600;
     }
@@ -676,10 +678,10 @@
       max-width: 100%;
       box-sizing: border-box;
       padding: 12px;
-      border-radius: 6px;
-      border: 1px solid #333;
-      background: #1e1e1e;
-      color: #f1f1f1;
+      border-radius:6px;
+      border:1px solid var(--line-2);
+      background:var(--bg-2);
+      color:var(--text);
       font-size: 16px;
       margin-bottom: 8px;
     }
@@ -698,10 +700,10 @@
     .address-link a {
       display: inline-block;
       padding: 8px 12px;
-      background: #1e1e1e;
-      border-radius: 6px;
+      background:var(--bg-2);
+      border-radius:6px;
       text-decoration: none;
-      color: #4af;
+      color:#4af;
     }
     
     /* Tab styles */
@@ -709,20 +711,20 @@
       display: flex;
       gap: 0;
       margin-bottom: 16px;
-      border-bottom: 2px solid #333;
+      border-bottom:2px solid var(--line-2);
       overflow-x: auto;
       -webkit-overflow-scrolling: touch;
     }
     
     .groomer-tab {
       padding: 12px 16px;
-      background: #1e1e1e;
-      color: #888;
-      border: none;
+      background:var(--bg-2);
+      color:var(--muted);
+      border:none;
       cursor: pointer;
       font-size: 14px;
       font-weight: 600;
-      border-radius: 8px 8px 0 0;
+      border-radius:8px 8px 0 0;
       transition: all 0.2s;
       white-space: nowrap;
       flex: 1;
@@ -731,13 +733,13 @@
     }
     
     .groomer-tab:hover, .groomer-tab:active {
-      background: #2a2a2a;
-      color: #ccc;
+      background:var(--bg-3);
+      color:var(--text);
     }
     
     .groomer-tab.active {
-      background: #ffcc00;
-      color: #121212;
+      background:var(--accent);
+      color:#121212;
     }
     
     .groomer-tab-content {
@@ -761,17 +763,17 @@
       align-items: center;
       gap: 12px;
       padding: 12px;
-      background: #1e1e1e;
-      border-radius: 8px;
+      background:var(--bg-2);
+      border-radius:8px;
       margin-bottom: 8px;
-      border: 1px solid #333;
+      border:1px solid var(--line-2);
     }
     
     .rework-item input[type="checkbox"] {
       width: 24px;
       height: 24px;
       cursor: pointer;
-      accent-color: #ffcc00;
+      accent-color:var(--accent-text);
       flex-shrink: 0;
     }
     
@@ -792,11 +794,11 @@
     }
     
     .add-rework-btn {
-      background: #ffcc00;
-      color: #121212;
-      border: none;
+      background:var(--accent);
+      color:#121212;
+      border:none;
       padding: 12px 16px;
-      border-radius: 6px;
+      border-radius:6px;
       cursor: pointer;
       font-weight: 600;
       font-size: 15px;
@@ -805,20 +807,20 @@
     }
     
     .add-rework-btn:hover, .add-rework-btn:active {
-      background: #ffe066;
+      background:var(--accent-hover);
     }
     
     /* Issue tracking styles */
     .active-issue-box {
-      background: #2a1a1a;
-      border: 2px solid #ef4444;
-      border-radius: 8px;
+      background:var(--bg-2);
+      border:2px solid #ef4444;
+      border-radius:8px;
       padding: 16px;
       margin-bottom: 16px;
     }
     
     .active-issue-box h4 {
-      color: #ef4444;
+      color:var(--danger);
       margin: 0 0 12px 0;
       font-size: 16px;
     }
@@ -831,16 +833,16 @@
     }
     
     .issue-update-item {
-      background: #1e1e1e;
-      border-left: 3px solid #ffcc00;
+      background:var(--bg-2);
+      border-left:3px solid var(--accent);
       padding: 10px 12px;
       margin-bottom: 8px;
-      border-radius: 0 6px 6px 0;
+      border-radius:0 6px 6px 0;
     }
     
     .issue-update-item .update-time {
       font-size: 12px;
-      color: #888;
+      color:var(--muted);
       margin-bottom: 4px;
     }
     
@@ -861,11 +863,11 @@
     }
     
     .done-issue-btn {
-      background: #22c55e;
-      color: white;
-      border: none;
+      background:#22c55e;
+      color:var(--text);
+      border:none;
       padding: 14px 20px;
-      border-radius: 8px;
+      border-radius:8px;
       cursor: pointer;
       font-weight: 600;
       font-size: 16px;
@@ -875,23 +877,23 @@
     }
     
     .done-issue-btn:hover, .done-issue-btn:active {
-      background: #16a34a;
+      background:#16a34a;
     }
     
     .no-issue-msg {
       text-align: center;
-      color: #888;
+      color:var(--muted);
       padding: 24px;
       font-style: italic;
     }
     
     /* Archive styles */
     .archive-btn {
-      background: #333;
-      color: #ffcc00;
-      border: 1px solid #ffcc00;
+      background:var(--bg-3);
+      color:var(--accent-text);
+      border:1px solid var(--accent);
       padding: 14px 20px;
-      border-radius: 8px;
+      border-radius:8px;
       cursor: pointer;
       font-weight: 600;
       font-size: 15px;
@@ -901,7 +903,7 @@
     }
     
     .archive-btn:hover, .archive-btn:active {
-      background: #444;
+      background:var(--line-3);
     }
     
     .archive-list {
@@ -912,9 +914,9 @@
     }
     
     .archive-item {
-      background: #1e1e1e;
-      border: 1px solid #333;
-      border-radius: 8px;
+      background:var(--bg-2);
+      border:1px solid var(--line-2);
+      border-radius:8px;
       padding: 14px;
       margin-bottom: 10px;
       cursor: pointer;
@@ -923,7 +925,7 @@
     }
     
     .archive-item:hover, .archive-item:active {
-      border-color: #ffcc00;
+      border-color:var(--accent);
     }
     
     .archive-item-header {
@@ -937,40 +939,40 @@
     
     .archive-item-date {
       font-size: 12px;
-      color: #888;
+      color:var(--muted);
     }
     
     .archive-item-problem {
       font-size: 14px;
-      color: #f1f1f1;
+      color:var(--text);
       line-height: 1.4;
     }
     
     .archive-item-solution {
       font-size: 13px;
-      color: #22c55e;
+      color:var(--ok);
       margin-top: 6px;
     }
     
     .archive-detail-view {
-      background: #1a1a1a;
-      border: 1px solid #ffcc00;
-      border-radius: 8px;
+      background:var(--bg-2);
+      border:1px solid var(--accent);
+      border-radius:8px;
       padding: 16px;
       margin-top: 10px;
     }
     
     .archive-detail-view h4 {
-      color: #ffcc00;
+      color:var(--accent-text);
       margin: 0 0 12px 0;
     }
     
     .back-btn {
-      background: #333;
-      color: #fff;
-      border: none;
+      background:var(--bg-3);
+      color:var(--text);
+      border:none;
       padding: 10px 16px;
-      border-radius: 6px;
+      border-radius:6px;
       cursor: pointer;
       margin-bottom: 12px;
       font-size: 15px;
@@ -978,14 +980,14 @@
     }
     
     .back-btn:hover, .back-btn:active {
-      background: #444;
+      background:var(--line-3);
     }
     
     .software-section label {
       display: block;
       margin-top: 12px;
       margin-bottom: 6px;
-      color: #ffcc00;
+      color:var(--accent-text);
       font-size: 13px;
       font-weight: 600;
     }
@@ -994,22 +996,22 @@
       width: 100%;
       box-sizing: border-box;
       padding: 12px;
-      border-radius: 8px;
-      border: 1px solid #333;
-      background: #1e1e1e;
-      color: #f1f1f1;
+      border-radius:8px;
+      border:1px solid var(--line-2);
+      background:var(--bg-2);
+      color:var(--text);
       font-size: 16px;
       margin-bottom: 8px;
     }
     
     .section-title {
-      color: #ffcc00;
+      color:var(--accent-text);
       font-size: 14px;
       font-weight: 600;
       margin-top: 24px;
       margin-bottom: 12px;
       padding-bottom: 8px;
-      border-bottom: 1px solid #333;
+      border-bottom:1px solid var(--line-2);
     }
     
     /* Scrollbars */
@@ -1019,17 +1021,17 @@
     }
     
     ::-webkit-scrollbar-track {
-      background: #1e1e1e;
-      border-radius: 3px;
+      background:var(--bg-2);
+      border-radius:3px;
     }
     
     ::-webkit-scrollbar-thumb {
-      background: #444;
-      border-radius: 3px;
+      background:var(--line-3);
+      border-radius:3px;
     }
     
     ::-webkit-scrollbar-thumb:hover {
-      background: #555;
+      background:var(--line-3);
     }
     
     /* Safe area insets */
@@ -1076,7 +1078,7 @@
       left: 0;
       right: 0;
       bottom: 0;
-      background: rgba(0, 0, 0, 0.8);
+      background:rgba(0, 0, 0, 0.8);
       z-index: 3000;
       overflow-y: auto;
       -webkit-overflow-scrolling: touch;
@@ -1089,9 +1091,9 @@
     }
     
     .rework-modal-content {
-      background: #121212;
-      border: 2px solid #ffcc00;
-      border-radius: 12px;
+      background:var(--bg-1);
+      border:2px solid var(--accent);
+      border-radius:12px;
       width: 90%;
       max-width: 600px;
       max-height: 90vh;
@@ -1102,7 +1104,7 @@
     
     .rework-modal-header {
       padding: 20px;
-      border-bottom: 1px solid #333;
+      border-bottom:1px solid var(--line-2);
       display: flex;
       justify-content: space-between;
       align-items: center;
@@ -1110,13 +1112,13 @@
     
     .rework-modal-header h3 {
       margin: 0;
-      color: #ffcc00;
+      color:var(--accent-text);
     }
     
     .rework-modal-close {
-      background: none;
-      border: none;
-      color: #ffcc00;
+      background:none;
+      border:none;
+      color:var(--accent-text);
       font-size: 32px;
       cursor: pointer;
       line-height: 1;
@@ -1135,26 +1137,26 @@
       display: flex;
       gap: 0;
       margin-bottom: 20px;
-      border-bottom: 2px solid #333;
+      border-bottom:2px solid var(--line-2);
     }
     
     .rework-modal-tab {
       padding: 12px 24px;
-      background: #1e1e1e;
-      color: #888;
-      border: none;
+      background:var(--bg-2);
+      color:var(--muted);
+      border:none;
       cursor: pointer;
       font-size: 15px;
       font-weight: 600;
-      border-radius: 8px 8px 0 0;
+      border-radius:8px 8px 0 0;
       transition: all 0.2s;
       flex: 1;
       text-align: center;
     }
     
     .rework-modal-tab.active {
-      background: #ffcc00;
-      color: #121212;
+      background:var(--accent);
+      color:#121212;
     }
     
     .rework-modal-tab-content {
@@ -1168,9 +1170,9 @@
     .filter-checkbox-group {
       margin: 16px 0;
       padding: 12px;
-      background: #1e1e1e;
-      border-radius: 8px;
-      border: 1px solid #333;
+      background:var(--bg-2);
+      border-radius:8px;
+      border:1px solid var(--line-2);
     }
     
     .filter-checkbox-item {
@@ -1183,11 +1185,11 @@
     .filter-checkbox-item input[type="checkbox"] {
       width: 20px;
       height: 20px;
-      accent-color: #ffcc00;
+      accent-color:var(--accent-text);
     }
     
     .filter-checkbox-item label {
-      color: #f1f1f1;
+      color:var(--text);
       margin: 0;
       cursor: pointer;
     }
@@ -1205,12 +1207,12 @@
     .filter-select-container select {
       width: 100%;
       padding: 10px;
-      border-radius: 6px;
-      border: 1px solid #333;
-      background: #121212;
-      color: #f1f1f1;
+      border-radius:6px;
+      border:1px solid var(--line-2);
+      background:var(--bg-1);
+      color:var(--text);
       font-size: 15px;
-      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%23ffcc00' d='M6 8L1 3h10z'/%3E%3C/svg%3E");
+      background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%23ffcc00' d='M6 8L1 3h10z'/%3E%3C/svg%3E");
       background-repeat: no-repeat;
       background-position: right 12px center;
       padding-right: 36px;
@@ -1219,11 +1221,11 @@
     }
     
     .rework-apply-btn {
-      background: #ffcc00;
-      color: #121212;
-      border: none;
+      background:var(--accent);
+      color:#121212;
+      border:none;
       padding: 14px 24px;
-      border-radius: 8px;
+      border-radius:8px;
       cursor: pointer;
       font-weight: 600;
       font-size: 16px;
@@ -1232,15 +1234,15 @@
     }
     
     .rework-apply-btn:hover {
-      background: #ffe066;
+      background:var(--accent-hover);
     }
     
     .rework-archive-section {
       margin-top: 16px;
       padding: 12px;
-      background: #1a1a1a;
-      border-radius: 8px;
-      border: 1px solid #333;
+      background:var(--bg-2);
+      border-radius:8px;
+      border:1px solid var(--line-2);
     }
     
     .rework-archive-header {
@@ -1248,7 +1250,7 @@
       justify-content: space-between;
       align-items: center;
       cursor: pointer;
-      color: #ffcc00;
+      color:var(--accent-text);
       font-weight: 600;
       font-size: 14px;
     }
@@ -1265,17 +1267,17 @@
       align-items: center;
       gap: 12px;
       padding: 10px;
-      background: #1e1e1e;
-      border-radius: 6px;
+      background:var(--bg-2);
+      border-radius:6px;
       margin-bottom: 8px;
-      border: 1px solid #333;
+      border:1px solid var(--line-2);
       opacity: 0.7;
     }
     
     .rework-completed-item span {
       flex: 1;
       text-decoration: line-through;
-      color: #888;
+      color:var(--muted);
     }
     
     /* Equipment Group Styles */
@@ -1284,15 +1286,15 @@
       align-items: center;
       gap: 10px;
       padding: 12px;
-      background: #1e1e1e;
-      border-radius: 8px;
+      background:var(--bg-2);
+      border-radius:8px;
       margin-bottom: 8px;
       cursor: pointer;
       transition: background 0.2s;
     }
     
     .equipment-group:hover {
-      background: #2a2a2a;
+      background:var(--bg-3);
     }
     
     .equipment-group .eq-icon {
@@ -1302,13 +1304,13 @@
     }
     
     .equipment-group .eq-count {
-      color: #ffcc00;
+      color:var(--accent-text);
       font-weight: 600;
     }
     
     .equipment-group .expand-arrow {
       margin-left: auto;
-      color: #888;
+      color:var(--muted);
       transition: transform 0.2s;
     }
     
@@ -1323,23 +1325,23 @@
     
     .equipment-item-detail {
       padding: 10px;
-      background: #252525;
-      border-left: 3px solid #ffcc00;
+      background:var(--bg-3);
+      border-left:3px solid var(--accent);
       margin-bottom: 6px;
-      border-radius: 0 6px 6px 0;
+      border-radius:0 6px 6px 0;
       font-size: 14px;
       line-height: 1.5;
     }
     
     .equipment-item-detail .detail-label {
-      color: #888;
+      color:var(--muted);
       font-size: 12px;
       display: inline-block;
       min-width: 80px;
     }
     
     .equipment-item-detail .detail-value {
-      color: #f1f1f1;
+      color:var(--text);
     }
   </style>
 </head>
@@ -1486,6 +1488,7 @@
     import { initializeApp } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-app.js";
     import { getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot, updateDoc } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-firestore.js";
     import { initPlanner } from "./planner-main.js";
+    import * as Geo from "./geo.js";
 
     const firebaseConfig = {
       apiKey: "AIzaSyC65oOEKTqlMZUNqdegRHfsA_GZS7jBvxk",
@@ -1509,10 +1512,7 @@
     });
 
     function getIconSize(zoom) {
-      const baseSize = 37;
-      const calculatedSize = baseSize + (zoom - 10) * 3;
-      const maxSize = 58;
-      return Math.min(calculatedSize, maxSize);
+      return Geo.iconSize(zoom);
     }
 
     function createDynamicIcon(iconUrl) {
@@ -1521,8 +1521,8 @@
       return L.icon({
         iconUrl: iconUrl,
         iconSize: [size, size],
-        iconAnchor: [size / 2, size - 10],
-        popupAnchor: [0, -(size - 8)]
+        iconAnchor: [size / 2, size * 0.92],
+        popupAnchor: [0, -size * 0.85]
       });
     }
     
@@ -1568,6 +1568,7 @@
         
         if (iconUrl) {
           marker.setIcon(createDynamicIcon(iconUrl));
+          Geo.applyLock(marker);
         }
       });
     }
@@ -1576,9 +1577,11 @@
       return 'm_' + Math.random().toString(36).slice(2) + Date.now().toString(36);
     }
 
-    const map = L.map('map').setView([46.5, 11.3], 10);
+    const map = L.map('map', { zoomControl: false, zoomSnap: 0.5, zoomDelta: 0.5, wheelPxPerZoomLevel: 90 }).setView([46.5, 11.3], 10);
+    L.control.zoom({ position: 'bottomright' }).addTo(map);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '© OpenStreetMap contributors'
+      maxZoom: 19,
+      attribution: '© OpenStreetMap'
     }).addTo(map);
 
     // Update icon sizes on zoom
@@ -2606,7 +2609,8 @@
             marker.setIcon(createDynamicIcon(iconUrl));
           }
           
-          alert('Saved!');
+          await Geo.afterMarkerSave(marker, values);
+          if (window.__app) window.__app.toast('Saved');
           closeCustomPopup();
         });
       }
@@ -3468,13 +3472,14 @@
       };
 
       marker.on('click', () => {
-        showCustomPopup(marker, type, data);
+        showCustomPopup(marker, type, (allMarkersData[marker.options.markerId] || {}).data || data);
       });
 
       marker.on('dragend', async () => {
         await saveMarker(marker.options.markerId, type, marker.getLatLng(), data);
       });
 
+      Geo.onMarkerCreated(marker);
       if (saveToDb) {
         saveMarker(marker.options.markerId, type, latlng, data);
       }
@@ -3520,7 +3525,7 @@
     };
 
     // Service planner (calendar + gantt)
-    initPlanner({ map, L, db, getAll: () => allMarkersData, getMarkers: () => markersMap });
+    initPlanner({ map, L, db, getAll: () => allMarkersData, getMarkers: () => markersMap, saveMarker, addMarker, removeMarker, openPopup: (id) => { const mk = markersMap[id]; if (mk) showCustomPopup(mk, mk.options.markerType, (allMarkersData[id] || {}).data || {}); }, updateIcons: updateAllMarkerIcons });
 
     // Firebase realtime sync
     onSnapshot(collection(db, "markers"), (snapshot) => {
@@ -3531,6 +3536,10 @@
         allMarkersData[m.id] = m;
         if (!markersMap[m.id]) {
           addMarker(m.type, L.latLng(m.lat, m.lng), m.data || {}, m.id);
+        } else {
+          const mk = markersMap[m.id], ll = mk.getLatLng();
+          if (Math.abs(ll.lat - m.lat) > 1e-7 || Math.abs(ll.lng - m.lng) > 1e-7) mk.setLatLng([m.lat, m.lng]);
+          Geo.applyLock(mk);
         }
       });
       for (const id in markersMap) {
