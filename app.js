@@ -76,6 +76,7 @@ function buildHeader() {
           <button data-act="import">Import fleet data…</button>
           <button data-act="export">Export fleet data (JSON)</button>
           <button data-act="rework">Add rework to several machines…</button>
+          <button data-act="fresh" style="color:var(--danger)!important">Fresh start (reset machines)…</button>
           <div class="menu-sec">Planner</div>
           <button data-act="pset">Planner settings</button>
           <div class="menu-sec">App</div>
@@ -95,6 +96,7 @@ function buildHeader() {
     else if (a === "import") (await import("./fleet.js")).openImport();
     else if (a === "export") (await import("./fleet.js")).exportJson();
     else if (a === "rework") window.openReworkModal && window.openReworkModal();
+    else if (a === "fresh") (await import("./fresh.js")).openFresh(ctx);
     else if (a === "pset") ctx.UI.openSettingsDialog();
     else if (a === "settings") openSettings();
     else if (a === "clearmarkers") window.removeAllMarkers && window.removeAllMarkers();
@@ -177,7 +179,7 @@ export function openSettings() {
 
 /* ---------- marker sync (fleet item -> map marker) ---------- */
 export const CANON = [
-  [/^(ta )?agostini\b.*|^ta bolzano$|^bolzano$/i, "TA Agostini", "internal"], [/^tach$|^ta svizzera$/i, "TACH", "internal"], [/^tano$/i, "TANO", "internal"],
+  [/^xelom$/i, "XELOM", "internal"], [/^(ta )?agostini\b.*|^ta bolzano$|^bolzano$/i, "TA Agostini", "internal"], [/^ta schattdorf$/i, "TA Schattdorf", "internal"], [/^ta sunne$/i, "TA Sunne", "internal"], [/^tach$|^ta svizzera$/i, "TACH", "internal"], [/^tano$/i, "TANO", "internal"],
   [/^ta copernico$|^copernico$/i, "Copernico", "internal"], [/^technoalpin france sas$/i, "Technoalpin France", "internal"],
   [/^sunne$/i, "SUNNE", "client"], [/snowworld landgraaf|^landgraaf$/i, "SnowWorld Landgraaf", "client"], [/snowworld amneville|^amneville/i, "Snowworld Amneville", "client"],
   [/^diavolezza/i, "Diavolezza Lagalb AG", "client"], [/^leukerbad/i, "Leukerbad", "client"], [/^davos/i, "Davos", "client"], [/^lenzerheide/i, "Lenzerheide", "client"]

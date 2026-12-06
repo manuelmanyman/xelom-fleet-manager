@@ -14,7 +14,7 @@ const SPECS = {
   charger: [["Serial", "serial"], ["Manufacturer", "manufacturer"], ["Power", "power"], ["Location (client / site)", "location"], ["Base", "base"], ["Variant", "variant"], ["Year", "year"], ["Notes", "notes"]]
 };
 const OPTS = { size: ["", "280", "320", "350"], year: ["", "2022", "2023", "2024", "2025", "2026"], plateType: ["", "No plates", "Tiller plates", "Unknown"], material: ["", "Aluminium", "Rubber", "Steel"], manufacturer: ["", "INFY Power", "Alpitronic"], power: ["", "30 kW", "150 kW", "300 kW"], rework300kW: ["Unknown", "Yes", "No"], status: ["Configured", "Rental", "Demo", "Sold"] };
-const BASES = ["Bozen", "Switzerland", "Sweden"];
+const BASES = ["Bozen", "Switzerland", "Sunne", "Copernico", "Landgraaf", "Amneville", "Georgien", "Boliden", "TA China"];
 
 export const items = type => [...S.D.items.values()].filter(i => i.type === type);
 export const getItem = (type, serial) => S.D.items.get(S.itemId(type, serial));
