@@ -48,7 +48,7 @@ export function setTheme(t) {
 
 /* ---------- init ---------- */
 export function initApp(c) {
-  ctx = c; window.__app = { toast, refresh, setView: c.setView, esc, ic, ensureMarker, syncAllMarkers, decorate };
+  ctx = c; window.__app = { toast, refresh, setView: c.setView, esc, ic, ensureMarker, syncAllMarkers, decorate, syncFleetLocation, locationSuggestions };
   S.initStore(c.env.db);
   buildHeader(); buildMapTools();
   const host = document.body;
@@ -193,6 +193,38 @@ export function canonLoc(raw) {
   return { name: s, kind: "client" };
 }
 export const locInfo = name => (S.D.settings.locations || {})[S.norm(name)] || null;
+
+// Existing client/location names for the map location editor.
+export function locationSuggestions(query = '', excludeSerial = '') {
+  const q = S.norm(query), out = new Map();
+  for (const it of S.D.items.values()) {
+    if (!["machine", "charger"].includes(it.type)) continue;
+    if (String(it.serial) === String(excludeSerial)) continue;
+    const c = canonLoc(it.location);
+    if (c.name && (!q || S.norm(c.name).includes(q))) out.set(S.norm(c.name), c.name);
+  }
+  for (const m of Object.values(window.__fleet?.allMarkersData || {})) {
+    const n = m.data?.name || m.data?.skiAreaName;
+    if (n && ["skiarea", "warehouse"].includes(m.type) && (!q || S.norm(n).includes(q))) out.set(S.norm(n), n);
+  }
+  for (const [k, v] of Object.entries(S.D.settings.locations || {})) {
+    const n = v?.name || k;
+    if (n && (!q || S.norm(n).includes(q))) out.set(S.norm(n), n);
+  }
+  return [...out.values()].sort((a, b) => a.localeCompare(b)).slice(0, 12);
+}
+
+// Keep the fleet item and saved client-location directory in sync with a marker.
+export async function syncFleetLocation(marker, values) {
+  const type = marker?.options?.markerType === "groomer" ? "machine" : marker?.options?.markerType === "charger" ? "charger" : "";
+  const serial = values?.serial || (window.__fleet?.allMarkersData?.[marker?.options?.markerId]?.data || {}).serial;
+  const name = String(values?.skiAreaName || "").trim();
+  if (!type || !serial || !name) return;
+  const item = [...S.D.items.values()].find(x => x.type === type && String(x.serial) === String(serial));
+  if (item) await S.saveItem({ ...item, location: canonLoc(name).name, locationRaw: name });
+  const ll = marker.getLatLng(), key = S.norm(name), old = S.D.settings.locations?.[key] || {};
+  await S.saveSettings({ locations: { ...(S.D.settings.locations || {}), [key]: { ...old, name, lat: ll.lat, lng: ll.lng, label: old.label || "saved" } } });
+}
 const markerOf = (type, serial) => Object.values(window.__fleet.allMarkersData).find(m => m.type === type && String((m.data || {}).serial) === String(serial));
 export const markerFor = it => markerOf(it.type === "machine" ? "groomer" : "charger", it.serial);
 

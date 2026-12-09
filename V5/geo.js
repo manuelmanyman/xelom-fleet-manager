@@ -74,7 +74,11 @@ export async function afterMarkerSave(marker, values) {
   if (!lockable(marker)) return;
   const id = marker.options.markerId, name = String((values && values.skiAreaName) || "").trim();
   relock(marker);
-  if (!name || norm(name) === lastLoc.get(id)) { lastLoc.set(id, norm(name)); return; }
+  if (!name) return;
+  if (norm(name) === lastLoc.get(id)) {
+    if (window.__app && window.__app.syncFleetLocation) await window.__app.syncFleetLocation(marker, values);
+    lastLoc.set(id, norm(name)); return;
+  }
   lastLoc.set(id, norm(name));
   const r = await resolveLocation(name);
   const toast = window.__app && window.__app.toast;
@@ -82,5 +86,6 @@ export async function afterMarkerSave(marker, values) {
   const p = spread(r.lat, r.lng, 0);
   marker.setLatLng([p.lat, p.lng]);
   await window.__fleet.saveMarker(id, marker.options.markerType, marker.getLatLng(), dataOf(id));
+  if (window.__app && window.__app.syncFleetLocation) await window.__app.syncFleetLocation(marker, values);
   toast && toast("Marker moved to «" + name + "»");
 }

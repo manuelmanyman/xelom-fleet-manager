@@ -1930,7 +1930,8 @@
         <div class="section-title">📍 Location</div>
         <div class="popup-form">
           <label>Ski Area Name</label>
-          <input id="skiAreaName" value="${escapeHtml(data.skiAreaName||"")}" ${hasLocation ? 'readonly style="background:#2a2a2a;"' : ''}>
+          <input id="skiAreaName" list="locationSuggestionsList" value="${escapeHtml(data.skiAreaName||"")}" autocomplete="off" placeholder="Type or select a client / location">
+          <datalist id="locationSuggestionsList"></datalist>
           <label>Address</label>
           <input id="skiAreaAddress" value="${escapeHtml(data.skiAreaAddress||"")}" ${hasLocation ? 'readonly style="background:#2a2a2a;"' : ''}>
           <div id="skiAreaAddressLink" class="address-link"></div>
@@ -2008,7 +2009,17 @@
       
       // Track when location is set
       const skiAreaNameInput = popupEl.querySelector('#skiAreaName');
-      if (skiAreaNameInput && !skiAreaNameInput.readOnly) {
+      const suggestionList = popupEl.querySelector('#locationSuggestionsList');
+      const refreshLocationSuggestions = () => {
+        if (!suggestionList || !window.__app?.locationSuggestions) return;
+        suggestionList.innerHTML = window.__app.locationSuggestions(skiAreaNameInput.value, data.serial || '')
+          .map(n => `<option value="${escapeHtml(n)}"></option>`).join('');
+      };
+      if (skiAreaNameInput) {
+        refreshLocationSuggestions();
+        skiAreaNameInput.addEventListener('input', refreshLocationSuggestions);
+      }
+      if (skiAreaNameInput) {
         skiAreaNameInput.addEventListener('blur', async () => {
           const newName = skiAreaNameInput.value.trim();
           if (newName && !data.skiAreaAssignedDate) {
