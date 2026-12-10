@@ -48,7 +48,7 @@ export function setTheme(t) {
 
 /* ---------- init ---------- */
 export function initApp(c) {
-  ctx = c; window.__app = { toast, refresh, setView: c.setView, esc, ic, ensureMarker, syncAllMarkers, decorate, syncFleetLocation, locationSuggestions };
+  ctx = c; window.__app = { toast, refresh, setView: c.setView, esc, ic, ensureMarker, syncAllMarkers, decorate, relocate, applyMarkerLocation, locationSuggestions, attachLocationPicker, suggestClients };
   S.initStore(c.env.db);
   buildHeader(); buildMapTools();
   const host = document.body;
@@ -194,37 +194,6 @@ export function canonLoc(raw) {
 }
 export const locInfo = name => (S.D.settings.locations || {})[S.norm(name)] || null;
 
-// Existing client/location names for the map location editor.
-export function locationSuggestions(query = '', excludeSerial = '') {
-  const q = S.norm(query), out = new Map();
-  for (const it of S.D.items.values()) {
-    if (!["machine", "charger"].includes(it.type)) continue;
-    if (String(it.serial) === String(excludeSerial)) continue;
-    const c = canonLoc(it.location);
-    if (c.name && (!q || S.norm(c.name).includes(q))) out.set(S.norm(c.name), c.name);
-  }
-  for (const m of Object.values(window.__fleet?.allMarkersData || {})) {
-    const n = m.data?.name || m.data?.skiAreaName;
-    if (n && ["skiarea", "warehouse"].includes(m.type) && (!q || S.norm(n).includes(q))) out.set(S.norm(n), n);
-  }
-  for (const [k, v] of Object.entries(S.D.settings.locations || {})) {
-    const n = v?.name || k;
-    if (n && (!q || S.norm(n).includes(q))) out.set(S.norm(n), n);
-  }
-  return [...out.values()].sort((a, b) => a.localeCompare(b)).slice(0, 12);
-}
-
-// Keep the fleet item and saved client-location directory in sync with a marker.
-export async function syncFleetLocation(marker, values) {
-  const type = marker?.options?.markerType === "groomer" ? "machine" : marker?.options?.markerType === "charger" ? "charger" : "";
-  const serial = values?.serial || (window.__fleet?.allMarkersData?.[marker?.options?.markerId]?.data || {}).serial;
-  const name = String(values?.skiAreaName || "").trim();
-  if (!type || !serial || !name) return;
-  const item = [...S.D.items.values()].find(x => x.type === type && String(x.serial) === String(serial));
-  if (item) await S.saveItem({ ...item, location: canonLoc(name).name, locationRaw: name });
-  const ll = marker.getLatLng(), key = S.norm(name), old = S.D.settings.locations?.[key] || {};
-  await S.saveSettings({ locations: { ...(S.D.settings.locations || {}), [key]: { ...old, name, lat: ll.lat, lng: ll.lng, label: old.label || "saved" } } });
-}
 const markerOf = (type, serial) => Object.values(window.__fleet.allMarkersData).find(m => m.type === type && String((m.data || {}).serial) === String(serial));
 export const markerFor = it => markerOf(it.type === "machine" ? "groomer" : "charger", it.serial);
 
@@ -244,7 +213,9 @@ export async function ensureMarker(it, opt = {}) {
   else { const sk = Geo.skiAreaCoords(c.name); if (sk) pos = { lat: sk.lat, lng: sk.lng }; }
   if (ex) {
     const data = { ...(ex.data || {}), ...upd };
-    const moved = pos && (Math.abs(ex.lat - pos.lat) > 0.0006 || Math.abs(ex.lng - pos.lng) > 0.0006) && Geo.norm((ex.data || {}).skiAreaName) !== Geo.norm(c.name);
+    const pend = !!(ex.data || {}).positionPending;
+    const moved = pos && (Math.abs(ex.lat - pos.lat) > 0.0006 || Math.abs(ex.lng - pos.lng) > 0.0006) && (pend || Geo.norm((ex.data || {}).skiAreaName) !== Geo.norm(c.name));
+    if (moved && pend) delete data.positionPending;
     const p = moved ? Geo.spread(pos.lat, pos.lng, opt.taken || 0) : { lat: ex.lat, lng: ex.lng };
     await ctx.env.saveMarker(ex.id, ex.type, { lat: p.lat, lng: p.lng }, data);
     return { updated: true, moved: !!moved };
@@ -280,6 +251,186 @@ export async function syncAllMarkers(progress, lookup) {
   return r;
 }
 
+
+/* =====================================================================================================
+   LOCATION CHANGE  -  one routine keeps map tag, fleet list, client record and contract in step.
+   Used by the map popup (Location tab) and by the Fleet item dialog.
+   ===================================================================================================== */
+export const CONTRACTS = ["Demo", "Rental", "Sold"];
+const openLoc = new Map();                       // markerId -> what the popup showed when it was opened
+const nowIso = () => new Date().toISOString();
+const allMk = () => Object.values((window.__fleet && window.__fleet.allMarkersData) || {});
+const SAVE = (id, type, p, data) => window.__fleet.saveMarker(id, type, { lat: p.lat, lng: p.lng }, data);
+
+/** every place the app knows: fleet locations, ski-area / warehouse markers, saved places */
+export function clientIndex() {
+  const idx = new Map();
+  const add = (name, kind, from) => {
+    const c = canonLoc(name); if (!c.name) return null; const k = S.norm(c.name);
+    if (!idx.has(k)) idx.set(k, { key: k, name: c.name, kind: kind || c.kind || "client", machines: 0, chargers: 0, address: "", marker: null });
+    return idx.get(k);
+  };
+  for (const it of S.D.items.values()) {
+    if (it.archived || !["machine", "charger"].includes(it.type) || !it.location) continue;
+    const g = add(it.location); if (g) { if (it.type === "machine") g.machines++; else g.chargers++; }
+  }
+  for (const m of allMk()) {
+    if (!m.data || !["skiarea", "warehouse"].includes(m.type) || !m.data.name) continue;
+    const g = add(m.data.name, m.type === "warehouse" ? "internal" : ""); if (g) { g.marker = m; if (m.data.address) g.address = m.data.address; }
+  }
+  for (const [k, v] of Object.entries(S.D.settings.locations || {})) add((v && v.name) || k, (v && v.kind) || "");
+  return idx;
+}
+/** clients matching what is typed (starts-with first); empty query = all */
+export function suggestClients(query = "") {
+  const q = S.norm(query), out = [];
+  for (const g of clientIndex().values()) {
+    if (q && !g.key.includes(q)) continue;
+    out.push({ ...g, score: !q ? 2 : g.key.startsWith(q) ? 0 : g.key.split(" ").some(w => w.startsWith(q)) ? 1 : 2 });
+  }
+  return out.sort((a, b) => a.score - b.score || a.name.localeCompare(b.name)).slice(0, 10);
+}
+export const locationSuggestions = (query = "") => suggestClients(query).map(g => g.name);
+
+const PICK_CSS = `.loc-pick{border:1px solid #4a4a4a;border-radius:8px;background:#1b1c1f;color:#f2f2f2;margin:4px 0 8px;max-height:190px;overflow:auto;font-size:14px}
+.loc-pick[hidden]{display:none}
+.loc-pick button{display:flex;justify-content:space-between;gap:10px;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid #2c2d31;color:inherit;padding:9px 11px;cursor:pointer;font:inherit}
+.loc-pick button:last-child{border-bottom:0}.loc-pick button:hover,.loc-pick button:focus{background:#2b2d31;outline:none}
+.loc-pick small{color:#9aa0a6;white-space:nowrap}.loc-pick .new{color:#ffcc00;font-weight:600}.loc-pick .hint{padding:8px 11px;color:#9aa0a6;font-size:12.5px}`;
+/** typing in a location field shows the matching clients below it; picking one fills the field */
+export function attachLocationPicker(input, opt = {}) {
+  if (!input || input.dataset.lp) return; input.dataset.lp = "1";
+  if (!document.getElementById("locPickCss")) { const st = document.createElement("style"); st.id = "locPickCss"; st.textContent = PICK_CSS; document.head.appendChild(st); }
+  input.removeAttribute("list"); input.setAttribute("autocomplete", "off"); input.readOnly = false; input.style.background = "";
+  const box = document.createElement("div"); box.className = "loc-pick"; box.hidden = true; input.insertAdjacentElement("afterend", box);
+  const start = input.value.trim();
+  const sub = g => g.kind === "internal" ? "TA depot" : ([g.machines ? g.machines + " machine" + (g.machines > 1 ? "s" : "") : "", g.chargers ? g.chargers + " charger" + (g.chargers > 1 ? "s" : "") : ""].filter(Boolean).join(", ") || "client");
+  const draw = all => {
+    const typed = input.value.trim(), list = suggestClients(all ? "" : typed);
+    const exact = typed && clientIndex().has(S.norm(canonLoc(typed).name));
+    box.innerHTML = list.map(g => `<button type="button" data-n="${esc(g.name)}"><span>${esc(g.name)}</span><small>${esc(sub(g))}</small></button>`).join("")
+      + (typed && !exact ? `<button type="button" data-new="1"><span class="new">+ New client \u201C${esc(typed)}\u201D</span><small>created on Save</small></button>` : "")
+      || '<div class="hint">No clients yet - type a name to create one.</div>';
+    box.hidden = false;
+  };
+  input.addEventListener("focus", () => draw(input.value.trim() === start));
+  input.addEventListener("input", () => draw(false));
+  box.addEventListener("mousedown", e => e.preventDefault());
+  box.addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.n) { input.value = b.dataset.n; opt.onPick && opt.onPick(clientIndex().get(S.norm(b.dataset.n))); }
+    box.hidden = true; input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  input.addEventListener("blur", () => setTimeout(() => { box.hidden = true; }, 250));
+}
+
+async function resolvePos(c, rawName, addr, opt) {
+  const sk = Geo.skiAreaCoords(c.name) || (rawName ? Geo.skiAreaCoords(rawName) : null);
+  if (sk) return { lat: sk.lat, lng: sk.lng, known: true };
+  const li = locInfo(c.name); if (li && li.lat != null) return { lat: li.lat, lng: li.lng, known: true };
+  const pc = Geo.parseCoords(opt.coords || "") || Geo.parseCoords(rawName); if (pc) return { lat: pc.lat, lng: pc.lng, label: "coordinates" };
+  if (c.kind === "internal") return { none: "depot" };
+  if (opt.noLookup) return { none: "skipped" };
+  let g = addr ? await Geo.geocode(addr) : null; if (!g) g = await Geo.geocode(c.name);
+  return g ? { lat: g.lat, lng: g.lng, label: String(g.label || "").split(",").slice(0, 2).join(",") } : { none: g === undefined ? "offline" : "notfound" };
+}
+
+/** Move one machine / charger to a location: map tag, fleet list, mounted parts, client record, contract. */
+export async function relocate(it, rawName, opt = {}) {
+  const res = { name: "", moved: false, clientCreated: false, parts: 0, warn: "" };
+  if (!it || !["machine", "charger"].includes(it.type)) return res;
+  let c = canonLoc(rawName); if (!c.name) return res;
+  const known = clientIndex().get(S.norm(c.name)); if (known) c = { name: known.name, kind: known.kind || c.kind };
+  res.name = c.name;
+  const key = S.norm(c.name), mtype = it.type === "machine" ? "groomer" : "charger", now = nowIso(), old = opt.old || {};
+  const changed = opt.changed !== false, move = opt.move === undefined ? changed : opt.move;
+  const addr = opt.address && opt.address !== old.address ? opt.address : "";
+  const clientMarker = () => allMk().find(m => ["skiarea", "warehouse"].includes(m.type) && m.data && S.norm(m.data.name) === key);
+  const P = await resolvePos(c, rawName, addr, { ...opt, noLookup: opt.noLookup || !move });
+
+  // 1. client record (a ski-area marker) when the place is new
+  if (c.kind !== "internal" && !clientMarker() && !P.none) {
+    await SAVE("client_" + S.safeId(key), "skiarea", P, { name: c.name, address: addr, autoCreated: true, createdFrom: String(it.serial), createdAt: now, equipment: [], archivedEquipment: [] });
+    res.clientCreated = true;
+    if (!P.known) {
+      const loc = { ...(S.D.settings.locations || {}) };
+      if (!loc[key]) { loc[key] = { name: c.name, lat: P.lat, lng: P.lng, label: P.label || "saved", kind: "client", auto: P.label !== "coordinates" }; await S.saveSettings({ locations: loc }); }
+    }
+  }
+  if (P.none && !["skipped"].includes(P.none)) res.warn = P.none;
+
+  // 2. map tag
+  const ex = markerOf(mtype, it.serial);
+  const p = move && !P.none ? Geo.spread(P.lat, P.lng, opt.taken || 0) : null;
+  if (ex) {
+    const d = { ...(ex.data || {}), skiAreaName: c.name };
+    if (changed) {
+      d.locationHistory = d.locationHistory || [];
+      const oldName = String(old.name || "").trim(), last = d.locationHistory[0];
+      if (oldName && S.norm(canonLoc(oldName).name) !== key && !(last && S.norm(last.skiAreaName) === S.norm(oldName)))
+        d.locationHistory.unshift({ skiAreaName: oldName, skiAreaAddress: old.address || "", hotelName: old.hotelName || "", hotelAddress: old.hotelAddress || "", assignedDate: old.assigned || now, leftDate: now });
+      d.skiAreaAssignedDate = now;
+      const cm = clientMarker();
+      if (!d.skiAreaAddress || d.skiAreaAddress === old.address) d.skiAreaAddress = (cm && cm.data && cm.data.address) || "";
+      if (d.hotelName === old.hotelName) d.hotelName = "";
+      if (d.hotelAddress === old.hotelAddress) d.hotelAddress = "";
+    }
+    if (move) { if (P.none) d.positionPending = "1"; else delete d.positionPending; }
+    if (opt.contract !== undefined) d.contractType = opt.contract;
+    await SAVE(ex.id, ex.type, p || { lat: ex.lat, lng: ex.lng }, d); res.moved = !!p;
+  } else if (p) {
+    await SAVE("imp_" + S.itemId(it.type, it.serial), mtype, p, { status: "Working", serial: String(it.serial), skiAreaName: c.name, skiAreaAssignedDate: now, ...(opt.contract ? { contractType: opt.contract } : {}) }); res.moved = true;
+  }
+
+  // 3. fleet list: the item itself and the parts mounted on it
+  const id = S.itemId(it.type, it.serial), cur = S.D.items.get(id);
+  if (cur) {
+    const patch = { location: c.name, locationRaw: rawName };
+    if (it.type === "machine" && CONTRACTS.includes(opt.contract)) patch.status = opt.contract;
+    if (Object.keys(patch).some(k => k !== "locationRaw" && cur[k] !== patch[k])) await S.saveItem({ ...cur, ...patch });
+  }
+  if (it.type === "machine") {
+    const cfg = [...S.D.configs.values()].find(x => String(x.machine) === String(it.serial));
+    if (cfg) for (const [k, t] of [["blade", "blade"], ["tiller", "tiller"], ["tracks", "track"]]) {
+      const comp = cfg[k] && S.D.items.get(S.itemId(t, cfg[k]));
+      if (comp && comp.location !== c.name) { await S.saveItem({ ...comp, location: c.name, locationRaw: rawName }); res.parts++; }
+    }
+  }
+
+  // 4. client records: equipment list of the new client, archive at the old ones
+  for (const m of allMk().filter(m => m.type === "skiarea" && m.data)) {
+    const eq = m.data.equipment || [], i = eq.findIndex(e => String(e.serial) === String(it.serial));
+    if (S.norm(m.data.name) === key) {
+      if (i < 0) await SAVE(m.id, m.type, m, { ...m.data, equipment: [...eq, { serial: String(it.serial), type: mtype, assignedDate: now, contract: opt.contract || "" }] });
+      else if (opt.contract && eq[i].contract !== opt.contract) await SAVE(m.id, m.type, m, { ...m.data, equipment: eq.map((e, j) => j === i ? { ...e, contract: opt.contract } : e) });
+    } else if (i >= 0) {
+      await SAVE(m.id, m.type, m, { ...m.data, equipment: eq.filter((_, j) => j !== i), archivedEquipment: [{ ...eq[i], leftDate: now }, ...(m.data.archivedEquipment || [])] });
+    }
+  }
+  return res;
+}
+export function moveSummary(r) {
+  const why = { depot: " - this depot has no position yet (Clients > Locations)", notfound: " - place not found on the map: enter coordinates in Clients > Locations", offline: " - no connection: marker not moved yet" }[r.warn] || "";
+  return `${r.moved ? "Moved to" : "Location set to"} \u00AB${r.name}\u00BB${r.clientCreated ? " \u00B7 new client created" : ""}${r.parts ? ` \u00B7 ${r.parts} mounted part${r.parts > 1 ? "s" : ""} updated` : ""}${why}`;
+}
+
+/** called after the map popup was saved */
+export async function applyMarkerLocation(marker, values) {
+  const mt = marker.options.markerType; if (!["groomer", "charger"].includes(mt)) return;
+  const id = marker.options.markerId, rec = window.__fleet.allMarkersData[id]; if (!rec) return;
+  const type = mt === "groomer" ? "machine" : "charger", serial = String((rec.data || {}).serial || values.serial || "").trim();
+  const name = String(values.skiAreaName || "").trim(); if (!name || !serial) return;
+  const old = openLoc.get(id) || {};
+  const changed = S.norm(canonLoc(name).name) !== S.norm(canonLoc(old.name || "").name);
+  const pending = !!(rec.data && rec.data.positionPending);
+  const it = S.D.items.get(S.itemId(type, serial)) || { type, serial };
+  try {
+    const r = await relocate(it, name, { old, changed, move: changed || pending, address: values.skiAreaAddress, contract: values.contractType });
+    openLoc.set(id, { name: r.name, address: (window.__fleet.allMarkersData[id].data || {}).skiAreaAddress || "" });
+    if (changed || r.clientCreated || r.warn) toast(moveSummary(r), r.warn ? "err" : "ok");
+  } catch (e) { console.error(e); toast("Saved on the map, but the fleet list / client could not be updated: " + (e.message || e), "err"); }
+}
+
 /* ---------- marker popup: position lock + link to fleet item ---------- */
 export function decorate(popupEl, marker, type) {
   if (!Geo.lockable(marker)) return;
@@ -293,4 +444,22 @@ export function decorate(popupEl, marker, type) {
     const u = box.querySelector("#plUnlock"); if (u) u.onclick = () => { Geo.unlock(marker); toast("Drag the marker on the map, then reopen it and press Save to lock it."); window.closeCustomPopup && window.closeCustomPopup(); };
   };
   upd(); (locEl.closest("#locationSection") || locEl.parentElement).prepend(box);
+  enhanceLocationEditor(popupEl, marker, type);
+}
+function enhanceLocationEditor(popupEl, marker, type) {
+  const name = popupEl.querySelector("#skiAreaName"); if (!name) return;
+  const id = marker.options.markerId, d = ((window.__fleet.allMarkersData[id] || {}).data) || {};
+  openLoc.set(id, { name: d.skiAreaName || "", address: d.skiAreaAddress || "", hotelName: d.hotelName || "", hotelAddress: d.hotelAddress || "", assigned: d.skiAreaAssignedDate || "" });
+  const addr = popupEl.querySelector("#skiAreaAddress"), chg = popupEl.querySelector("#changeLocationBtn");
+  if (chg) chg.style.display = "none";                           // typing the new place replaces the old 'Change location' button
+  if (addr) { addr.readOnly = false; addr.style.background = ""; }
+  name.placeholder = "Type to search clients, or enter a new one";
+  attachLocationPicker(name, { onPick: g => { if (addr && g && g.address && (!addr.value || addr.value === (openLoc.get(id) || {}).address)) addr.value = g.address; } });
+  if (!popupEl.querySelector("#contractType")) {
+    const it = S.D.items.get(S.itemId(type === "groomer" ? "machine" : "charger", d.serial || ""));
+    const cur = d.contractType || (it && CONTRACTS.includes(it.status) ? it.status : "");
+    const wrap = document.createElement("div");
+    wrap.innerHTML = `<label>Contract at this location</label><select id="contractType"><option value="">\u2014 not set \u2014</option>${CONTRACTS.map(x => `<option ${x === cur ? "selected" : ""}>${x}</option>`).join("")}</select>` + (d.positionPending ? '<input type="hidden" id="positionPending" value="1">' : "");
+    (name.parentElement.querySelector(".loc-pick") || name).insertAdjacentElement("afterend", wrap);
+  }
 }

@@ -69,23 +69,10 @@ export function onMarkerCreated(marker) {
   applyLock(marker);
   marker.on("add", () => applyLock(marker));
 }
-/** called after the popup was saved: a changed location moves the marker, then it is locked again */
+/** called after the popup was saved: the location change is applied everywhere (map tag, fleet list, client) by app.js */
 export async function afterMarkerSave(marker, values) {
   if (!lockable(marker)) return;
   const id = marker.options.markerId, name = String((values && values.skiAreaName) || "").trim();
-  relock(marker);
-  if (!name) return;
-  if (norm(name) === lastLoc.get(id)) {
-    if (window.__app && window.__app.syncFleetLocation) await window.__app.syncFleetLocation(marker, values);
-    lastLoc.set(id, norm(name)); return;
-  }
-  lastLoc.set(id, norm(name));
-  const r = await resolveLocation(name);
-  const toast = window.__app && window.__app.toast;
-  if (!r) { toast && toast(r === undefined ? "Could not look up «" + name + "» (offline?) - marker not moved" : "Location «" + name + "» not found - marker not moved. Create a Ski Area marker with this name or enter coordinates.", "err"); return; }
-  const p = spread(r.lat, r.lng, 0);
-  marker.setLatLng([p.lat, p.lng]);
-  await window.__fleet.saveMarker(id, marker.options.markerType, marker.getLatLng(), dataOf(id));
-  if (window.__app && window.__app.syncFleetLocation) await window.__app.syncFleetLocation(marker, values);
-  toast && toast("Marker moved to «" + name + "»");
+  relock(marker); lastLoc.set(id, norm(name));
+  if (name && window.__app && window.__app.applyMarkerLocation) await window.__app.applyMarkerLocation(marker, values);
 }

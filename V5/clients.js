@@ -21,6 +21,7 @@ export function buildClients() {
   for (const g of map.values()) { const mm = meta[g.key]; if (mm && mm.kind) g.kind = mm.kind; g.active = g.machines.length + g.chargers.length > 0; }
   return [...map.values()];
 }
+const contractCell = g => ["Rental", "Demo", "Sold"].map(s => { const n = g.machines.filter(m => m.status === s).length; return n ? `<span class="badge ${s.toLowerCase()}">${s}${n > 1 ? " \u00D7" + n : ""}</span>` : ""; }).filter(Boolean).join(" ") || '<span class="muted">\u2014</span>';
 export function renderClients() {
   if (!el || el.hidden) return;
   const all = buildClients(), internal = all.filter(g => g.kind === "internal");
@@ -28,13 +29,13 @@ export function renderClients() {
   const act = clients.filter(g => g.active).sort((a, b) => a.name.localeCompare(b.name)), old = clients.filter(g => !g.active).sort((a, b) => a.name.localeCompare(b.name));
   const list = tab === "active" ? act : tab === "former" ? old : null;
   const row = g => { const pos = locInfo(g.name) || (g.marker ? { lat: g.marker.lat } : null);
-    return `<tr class="click" data-a="open" data-k="${esc(g.key)}"><td><b>${esc(g.name)}</b>${g.marker ? "" : '<span class="sub">no ski-area marker</span>'}</td><td class="num">${g.machines.length}</td><td class="num">${g.chargers.length}</td><td class="mono">${g.machines.slice(0, 4).map(m => esc(m.serial)).join(", ")}${g.machines.length > 4 ? " …" : ""}</td><td><span class="badge ${g.active ? "active" : "former"}">${g.active ? "Active" : "Former"}</span></td><td>${pos && pos.lat != null ? "✓" : '<span class="muted">—</span>'}</td></tr>`; };
+    return `<tr class="click" data-a="open" data-k="${esc(g.key)}"><td><b>${esc(g.name)}</b>${g.marker ? "" : '<span class="sub">no ski-area marker</span>'}</td><td class="num">${g.machines.length}</td><td class="num">${g.chargers.length}</td><td class="mono">${g.machines.slice(0, 4).map(m => esc(m.serial)).join(", ")}${g.machines.length > 4 ? " …" : ""}</td><td>${contractCell(g)}</td><td><span class="badge ${g.active ? "active" : "former"}">${g.active ? "Active" : "Former"}</span></td><td>${pos && pos.lat != null ? "✓" : '<span class="muted">—</span>'}</td></tr>`; };
   let body;
   if (!S.D.items.size && !all.length) body = '<div class="card empty">No clients yet.<br>Clients appear automatically from the location of your machines and chargers, and from Ski Area markers on the map.<br>Import the fleet data under <b>Fleet</b> first.</div>';
   else if (tab === "locations") body = renderLocations(all);
   else body = `<div class="xv-bar"><input id="cq" class="xv-input" type="search" placeholder="Search client or serial…" value="${esc(q)}" autocomplete="off"></div>
     <div class="kpis"><div class="card kpi"><b>${act.length}</b><span>Active clients</span></div><div class="card kpi"><b>${old.length}</b><span>Former clients</span></div><div class="card kpi"><b>${all.reduce((n, g) => n + g.machines.length, 0)}</b><span>Machines placed</span></div><div class="card kpi"><b>${internal.reduce((n, g) => n + g.machines.length, 0)}</b><span>Machines at TA depots</span></div></div>
-    <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Client</th><th>Machines</th><th>Chargers</th><th>Serials</th><th>Status</th><th>On map</th></tr></thead><tbody>${list.map(row).join("") || `<tr><td colspan="6" class="empty">${tab === "active" ? "No active clients." : "No former clients yet - a client becomes “former” when its last machine moved away."}</td></tr>`}</tbody></table></div>
+    <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Client</th><th>Machines</th><th>Chargers</th><th>Serials</th><th>Contract</th><th>Status</th><th>On map</th></tr></thead><tbody>${list.map(row).join("") || `<tr><td colspan="7" class="empty">${tab === "active" ? "No active clients." : "No former clients yet - a client becomes “former” when its last machine moved away."}</td></tr>`}</tbody></table></div>
     <div class="pl-hint" style="margin-top:8px">A client is <b>active</b> while at least one machine or charger is located there. Depots (TA Agostini, TACH, TANO …) are listed under Locations.</div>`;
   el.innerHTML = `<div class="xv-in"><div class="xv-head"><h2>Clients</h2><div class="xv-tabs">${[["active", "Active"], ["former", "Former"], ["locations", "Locations"]].map(([k, l]) => `<button data-a="tab" data-t="${k}" class="${k === tab ? "active" : ""}">${l}</button>`).join("")}</div><span class="grow"></span><button class="pl-btn primary sm" data-a="place">Place markers</button></div>${body}</div>`;
 }
@@ -64,7 +65,7 @@ async function onClick(e) {
 }
 function openClient(key) {
   const g = buildClients().find(x => x.key === key); if (!g) return;
-  const tbl = (arr, t) => arr.length ? `<table class="tbl"><tbody>${arr.map(i => `<tr><td class="mono"><b>${esc(i.serial)}</b></td><td>${esc(i.size || i.power || "")}</td><td class="muted">${esc(i.year || "")}</td><td><button class="pl-btn sm" data-map="${esc(i.serial)}" data-t="${t}">Map</button></td></tr>`).join("")}</tbody></table>` : '<div class="muted" style="font-size:13px">None</div>';
+  const tbl = (arr, t) => arr.length ? `<table class="tbl"><tbody>${arr.map(i => `<tr><td class="mono"><b>${esc(i.serial)}</b></td><td>${esc(i.size || i.power || "")}</td><td class="muted">${esc(i.year || "")}</td><td>${esc(i.status || "")}</td><td><button class="pl-btn sm" data-map="${esc(i.serial)}" data-t="${t}">Map</button></td></tr>`).join("")}</tbody></table>` : '<div class="muted" style="font-size:13px">None</div>';
   const hist = [...g.former]; const mk = g.marker;
   ctx.UI.openModal(`<div class="pl-modal-head"><h3>${esc(g.name)} <span class="badge ${g.active ? "active" : "former"}">${g.active ? "Active" : "Former"}</span></h3><button class="pl-x" data-close>&times;</button></div><div class="pl-modal-body">
     <div class="ctitle" style="margin-top:0">Machines (${g.machines.length})</div>${tbl(g.machines, "machine")}<div class="ctitle">Chargers (${g.chargers.length})</div>${tbl(g.chargers, "charger")}

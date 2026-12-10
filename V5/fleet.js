@@ -1,6 +1,6 @@
 // fleet.js - Fleet view: machines, blades, tillers, tracks, chargers, configurations, compatibility, import
 import * as S from "./store.js";
-import { esc, toast, canonLoc, syncAllMarkers, ensureMarker, markerFor } from "./app.js";
+import { esc, toast, canonLoc, syncAllMarkers, ensureMarker, markerFor, relocate, moveSummary, attachLocationPicker, CONTRACTS } from "./app.js";
 let ctx = null, el = null, tab = "configs", q = "", fStatus = "", fSize = "", fBase = "";
 export const TYPES = ["machine", "blade", "tiller", "track", "charger"];
 const TITLE = { machine: "Machines", blade: "Blades", tiller: "Tillers", track: "Tracks", charger: "Chargers" };
@@ -158,9 +158,15 @@ function openItem(type, serial) {
       try {
         if (v.serial !== serial) { await S.deleteItem(x.id); for (const cf of S.D.configs.values()) if (cf[CFGKEY[type]] === serial) await S.saveConfig({ ...cf, [CFGKEY[type]]: v.serial, ...(type === "machine" ? { id: "CFG-" + v.serial } : {}) }); }
         const saved = await S.saveItem({ ...x, ...v, type, importNote: undefined }); close(); toast("Saved");
-        if (type === "machine" || type === "charger") ensureMarker(saved).then(r => { if (r.moved) toast("Marker moved to the new location"); });
+        if (type === "machine" || type === "charger") {
+          const loc = String(v.location || "").trim(), was = String(x.location || "").trim();
+          if (loc && S.norm(canonLoc(loc).name) !== S.norm(canonLoc(was).name)) relocate(saved, loc, { old: { name: was }, changed: true, contract: type === "machine" && CONTRACTS.includes(v.status) ? v.status : undefined })
+            .then(r => { toast(moveSummary(r), r.warn ? "err" : "ok"); return ensureMarker({ ...saved, location: r.name || loc }); }).catch(e => toast("Could not move the marker / client: " + (e.message || e), "err"));
+          else ensureMarker(saved).then(r => { if (r.moved) toast("Marker moved to the new location"); });
+        }
       } catch (e) { err.textContent = "Could not save: " + (e.message || e); }
     };
+    attachLocationPicker(d.querySelector("#it-location"));
     const mp = d.querySelector("#itMap"); if (mp) mp.onclick = () => { close(); ctx.C.nav.showMachineOnMap(mk.id); };
     d.querySelector("#itScrap").onclick = async () => {
       const used = c ? 1 : 0; if (!confirm(used ? "This component is used in a configuration. Scrapping removes it from that configuration. Continue?" : "Permanently erase this component?")) return;
@@ -171,9 +177,9 @@ function openItem(type, serial) {
 }
 export function openAdd(type0) {
   ctx.UI.openModal(`<div class="pl-modal-head"><h3>Add component</h3><button class="pl-x" data-close>&times;</button></div><div class="pl-modal-body"><label>Type</label><select id="adType">${TYPES.map(t => `<option value="${t}" ${t === type0 ? "selected" : ""}>${ONE[t]}</option>`).join("")}</select><div class="fgrid" id="adF" style="margin-top:12px"></div><div class="pl-error" id="adErr"></div></div><div class="pl-modal-foot"><button class="pl-btn primary" id="adSave">Add</button><button class="pl-btn ghost" data-close>Cancel</button></div>`, { onMount: ({ el: d, close }) => {
-    const draw = () => { d.querySelector("#adF").innerHTML = fieldsHtml(d.querySelector("#adType").value, {}, "ad"); }; draw(); d.querySelector("#adType").onchange = draw;
+    const draw = () => { d.querySelector("#adF").innerHTML = fieldsHtml(d.querySelector("#adType").value, {}, "ad"); attachLocationPicker(d.querySelector("#ad-location")); }; draw(); d.querySelector("#adType").onchange = draw;
     d.querySelector("#adSave").onclick = async () => { const type = d.querySelector("#adType").value, v = readFields(type, "ad", d); if (!v.serial) { d.querySelector("#adErr").textContent = "Serial number is required."; return; } if (getItem(type, v.serial)) { d.querySelector("#adErr").textContent = "This serial number already exists."; return; }
-      try { const saved = await S.saveItem({ ...v, type }); close(); toast("Added"); if (type === "machine" || type === "charger") ensureMarker(saved); } catch (e) { d.querySelector("#adErr").textContent = e.message || e; } };
+      try { const saved = await S.saveItem({ ...v, type }); close(); toast("Added"); if (type === "machine" || type === "charger") { if (saved.location) relocate(saved, saved.location, { old: {}, changed: true, contract: type === "machine" && CONTRACTS.includes(saved.status) ? saved.status : undefined }).then(r => { toast(moveSummary(r), r.warn ? "err" : "ok"); return ensureMarker({ ...saved, location: r.name || saved.location }); }).catch(e => toast("Could not place the marker: " + (e.message || e), "err")); else ensureMarker(saved); } } catch (e) { d.querySelector("#adErr").textContent = e.message || e; } };
   } });
 }
 

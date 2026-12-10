@@ -1930,8 +1930,7 @@
         <div class="section-title">📍 Location</div>
         <div class="popup-form">
           <label>Ski Area Name</label>
-          <input id="skiAreaName" list="locationSuggestionsList" value="${escapeHtml(data.skiAreaName||"")}" autocomplete="off" placeholder="Type or select a client / location">
-          <datalist id="locationSuggestionsList"></datalist>
+          <input id="skiAreaName" value="${escapeHtml(data.skiAreaName||"")}" ${hasLocation ? 'readonly style="background:#2a2a2a;"' : ''}>
           <label>Address</label>
           <input id="skiAreaAddress" value="${escapeHtml(data.skiAreaAddress||"")}" ${hasLocation ? 'readonly style="background:#2a2a2a;"' : ''}>
           <div id="skiAreaAddressLink" class="address-link"></div>
@@ -2007,28 +2006,7 @@
       
       setupLocationArchiveToggle(popupEl);
       
-      // Track when location is set
-      const skiAreaNameInput = popupEl.querySelector('#skiAreaName');
-      const suggestionList = popupEl.querySelector('#locationSuggestionsList');
-      const refreshLocationSuggestions = () => {
-        if (!suggestionList || !window.__app?.locationSuggestions) return;
-        suggestionList.innerHTML = window.__app.locationSuggestions(skiAreaNameInput.value, data.serial || '')
-          .map(n => `<option value="${escapeHtml(n)}"></option>`).join('');
-      };
-      if (skiAreaNameInput) {
-        refreshLocationSuggestions();
-        skiAreaNameInput.addEventListener('input', refreshLocationSuggestions);
-      }
-      if (skiAreaNameInput) {
-        skiAreaNameInput.addEventListener('blur', async () => {
-          const newName = skiAreaNameInput.value.trim();
-          if (newName && !data.skiAreaAssignedDate) {
-            data.skiAreaAssignedDate = new Date().toISOString();
-            // Add to ski area's equipment list
-            await updateSkiAreaEquipment(null, newName, data.serial, marker.options.markerType);
-          }
-        });
-      }
+      // location changes are applied on Save by app.js (relocate): map tag, fleet list, client record
     }
 
     function setupLocationArchiveToggle(popupEl) {
