@@ -2580,7 +2580,7 @@
             values.equipment = data.equipment || [];
           }
           
-          await saveMarker(marker.options.markerId, type, marker.getLatLng(), values);
+          const savedOk = await saveMarker(marker.options.markerId, type, marker.getLatLng(), values);
           
           if (type === 'groomer') {
             const iconUrl = values.status === 'Issue' ? 'groomerissues.png' : 'groomer.png';
@@ -2593,7 +2593,7 @@
           }
           
           await Geo.afterMarkerSave(marker, values);
-          if (window.__app) window.__app.toast('Saved');
+          if (window.__app && savedOk !== false) window.__app.toast('Saved');
           closeCustomPopup();
         });
       }
@@ -3460,7 +3460,7 @@
       });
 
       marker.on('dragend', async () => {
-        await saveMarker(marker.options.markerId, type, marker.getLatLng(), data);
+        await saveMarker(marker.options.markerId, type, marker.getLatLng(), (allMarkersData[marker.options.markerId] || {}).data || data);
       });
 
       Geo.onMarkerCreated(marker);
@@ -3480,8 +3480,11 @@
         };
         await setDoc(doc(db, "markers", id), markerData);
         allMarkersData[id] = markerData;
+        return true;
       } catch (e) {
         console.error("Error saving marker:", e);
+        if (window.__app) window.__app.toast("NOT SAVED \u2013 " + (e && e.code === "permission-denied" ? "not allowed by the database rules (is your account an Administrator or Technician?)" : ((e && e.message) || e)), "err");
+        return false;
       }
     }
 

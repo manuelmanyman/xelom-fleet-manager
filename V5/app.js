@@ -8,6 +8,7 @@ import { mountService, renderService, openM365Settings } from "./service.js";
 import { mountSettings, renderSettings } from "./settings.js";
 import * as AU from "./auth.js";
 import * as M from "./m365.js";
+import { doc as fsDoc, setDoc as fsSet, getDocFromServer as fsGetServer } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-firestore.js";
 
 export const hooks = { onView: null };
 let ctx = null;
@@ -48,7 +49,7 @@ export function setTheme(t) {
 
 /* ---------- init ---------- */
 export function initApp(c) {
-  ctx = c; window.__app = { toast, refresh, setView: c.setView, esc, ic, ensureMarker, syncAllMarkers, decorate, relocate, applyMarkerLocation, locationSuggestions, attachLocationPicker, suggestClients };
+  ctx = c; window.__app = { toast, refresh, setView: c.setView, esc, ic, ensureMarker, syncAllMarkers, decorate, relocate, moveKind, applyMarkerLocation, locationSuggestions, attachLocationPicker, suggestClients };
   S.initStore(c.env.db);
   buildHeader(); buildMapTools();
   const host = document.body;
@@ -324,44 +325,66 @@ export function attachLocationPicker(input, opt = {}) {
   input.addEventListener("blur", () => setTimeout(() => { box.hidden = true; }, 250));
 }
 
+const dragOrigin = new Map();                    // markerId -> pin position when "Unlock to drag" was pressed
+const jclean = o => JSON.parse(JSON.stringify(o));
+const nice = e => !e ? "unknown error" : e.code === "permission-denied" ? "not allowed by the database rules (is your account an Administrator or Technician?)"
+  : e.code === "timeout" ? "the database did not answer in time (offline? the change stays queued on this device)" : (e.message || String(e));
+/** write a marker and PROVE it arrived: errors are collected instead of being swallowed */
+async function strictSave(id, type, p, data, errs) {
+  const rec = { id, type, lat: +p.lat, lng: +p.lng, data: jclean(data || {}) };
+  if (!isFinite(rec.lat) || !isFinite(rec.lng)) { errs.push("invalid position for " + id); return false; }
+  const ref = fsDoc(ctx.env.db, "markers", id);
+  try { await Promise.race([fsSet(ref, rec), new Promise((_, rej) => setTimeout(() => rej({ code: "timeout" }), 12000))]); }
+  catch (e) { errs.push(nice(e)); console.error("marker write failed", id, e); return false; }
+  window.__fleet.allMarkersData[id] = rec;
+  const mk = window.__fleet.markersMap[id]; if (mk) { const l = mk.getLatLng(); if (Math.abs(l.lat - rec.lat) > 1e-7 || Math.abs(l.lng - rec.lng) > 1e-7) mk.setLatLng([rec.lat, rec.lng]); }
+  try { const v = (await fsGetServer(ref)).data(); if (!v || Math.abs(v.lat - rec.lat) > 1e-6 || Math.abs(v.lng - rec.lng) > 1e-6) { errs.push("the server holds a different position for " + id); return false; } }
+  catch (e) { if (!["unavailable", "failed-precondition"].includes(e && e.code)) console.warn("verify", e); }   // offline: the write is queued, nothing to prove yet
+  return true;
+}
 async function resolvePos(c, rawName, addr, opt) {
+  if (opt.pos) return { lat: opt.pos.lat, lng: opt.pos.lng, placed: true, label: "pin position" };               // the user put the pin there
+  const ac = Geo.parseCoords(addr); if (ac) return { lat: ac.lat, lng: ac.lng, explicit: true, label: "coordinates" };
   const sk = Geo.skiAreaCoords(c.name) || (rawName ? Geo.skiAreaCoords(rawName) : null);
-  if (sk) return { lat: sk.lat, lng: sk.lng, known: true };
-  const li = locInfo(c.name); if (li && li.lat != null) return { lat: li.lat, lng: li.lng, known: true };
-  const pc = Geo.parseCoords(opt.coords || "") || Geo.parseCoords(rawName); if (pc) return { lat: pc.lat, lng: pc.lng, label: "coordinates" };
+  if (sk) return { lat: sk.lat, lng: sk.lng, known: true, label: sk.label };
+  const li = locInfo(c.name); if (li && li.lat != null) return { lat: li.lat, lng: li.lng, known: true, label: li.label };
+  const pc = Geo.parseCoords(rawName); if (pc) return { lat: pc.lat, lng: pc.lng, explicit: true, label: "coordinates" };
   if (c.kind === "internal") return { none: "depot" };
   if (opt.noLookup) return { none: "skipped" };
   let g = addr ? await Geo.geocode(addr) : null; if (!g) g = await Geo.geocode(c.name);
-  return g ? { lat: g.lat, lng: g.lng, label: String(g.label || "").split(",").slice(0, 2).join(",") } : { none: g === undefined ? "offline" : "notfound" };
+  return g ? { lat: g.lat, lng: g.lng, label: String(g.label || "").split(",").slice(0, 3).join(",") } : { none: g === undefined ? "offline" : "notfound" };
 }
 
-/** Move one machine / charger to a location: map tag, fleet list, mounted parts, client record, contract. */
+/** Move one machine / charger to a location: map tag, fleet list, mounted parts, client record, contract. Nothing is swallowed. */
 export async function relocate(it, rawName, opt = {}) {
-  const res = { name: "", moved: false, clientCreated: false, parts: 0, warn: "" };
+  const res = { name: "", moved: false, clientCreated: false, parts: 0, warn: "", errors: [], label: "", dups: 0 };
   if (!it || !["machine", "charger"].includes(it.type)) return res;
   let c = canonLoc(rawName); if (!c.name) return res;
   const known = clientIndex().get(S.norm(c.name)); if (known) c = { name: known.name, kind: known.kind || c.kind };
   res.name = c.name;
   const key = S.norm(c.name), mtype = it.type === "machine" ? "groomer" : "charger", now = nowIso(), old = opt.old || {};
-  const changed = opt.changed !== false, move = opt.move === undefined ? changed : opt.move;
-  const addr = opt.address && opt.address !== old.address ? opt.address : "";
+  const changed = opt.changed !== false, move = opt.move === undefined ? changed : opt.move, errs = res.errors;
+  const typedAddr = String(opt.address || "").trim(), addr = typedAddr && typedAddr !== String(old.address || "").trim() ? typedAddr : "";
   const clientMarker = () => allMk().find(m => ["skiarea", "warehouse"].includes(m.type) && m.data && S.norm(m.data.name) === key);
   const P = await resolvePos(c, rawName, addr, { ...opt, noLookup: opt.noLookup || !move });
+  res.label = P.label || "";
+  const cm0 = clientMarker();
 
-  // 1. client record (a ski-area marker) when the place is new
-  if (c.kind !== "internal" && !clientMarker() && !P.none) {
-    await SAVE("client_" + S.safeId(key), "skiarea", P, { name: c.name, address: addr, autoCreated: true, createdFrom: String(it.serial), createdAt: now, equipment: [], archivedEquipment: [] });
-    res.clientCreated = true;
-    if (!P.known) {
-      const loc = { ...(S.D.settings.locations || {}) };
-      if (!loc[key]) { loc[key] = { name: c.name, lat: P.lat, lng: P.lng, label: P.label || "saved", kind: "client", auto: P.label !== "coordinates" }; await S.saveSettings({ locations: loc }); }
-    }
+  // 1. remember the place (so every later machine at this client goes to the same spot) and create the client record
+  if (!P.none && !P.known && !locInfo(c.name) && !cm0 && (c.kind !== "internal" || P.placed || P.explicit)) {
+    try { const loc = { ...(S.D.settings.locations || {}) }; loc[key] = { name: c.name, lat: P.lat, lng: P.lng, label: P.label || "saved", kind: c.kind || "client", auto: !(P.placed || P.explicit) }; await S.saveSettings({ locations: loc }); }
+    catch (e) { errs.push("client location not saved: " + nice(e)); }
   }
-  if (P.none && !["skipped"].includes(P.none)) res.warn = P.none;
+  if (c.kind !== "internal" && !cm0 && !P.none) {
+    const ok = await strictSave("client_" + S.safeId(key), "skiarea", P, { name: c.name, address: addr, autoCreated: true, createdFrom: String(it.serial), createdAt: now, equipment: [], archivedEquipment: [] }, errs);
+    if (ok) res.clientCreated = true;
+  }
+  if (P.none && P.none !== "skipped") res.warn = P.none;
 
-  // 2. map tag
-  const ex = markerOf(mtype, it.serial);
-  const p = move && !P.none ? Geo.spread(P.lat, P.lng, opt.taken || 0) : null;
+  // 2. map tag - always the marker that was clicked (a machine may have a second, older marker with the same serial)
+  const ex = (opt.markerId && window.__fleet.allMarkersData[opt.markerId]) || markerOf(mtype, it.serial);
+  if (ex) res.dups = allMk().filter(m => m.type === mtype && m.id !== ex.id && String((m.data || {}).serial) === String(it.serial)).length;
+  const p = move && !P.none ? (P.placed ? { lat: P.lat, lng: P.lng } : Geo.spread(P.lat, P.lng, opt.taken || 0)) : null;
   if (ex) {
     const d = { ...(ex.data || {}), skiAreaName: c.name };
     if (changed) {
@@ -377,41 +400,46 @@ export async function relocate(it, rawName, opt = {}) {
     }
     if (move) { if (P.none) d.positionPending = "1"; else delete d.positionPending; }
     if (opt.contract !== undefined) d.contractType = opt.contract;
-    await SAVE(ex.id, ex.type, p || { lat: ex.lat, lng: ex.lng }, d); res.moved = !!p;
+    const ok = await strictSave(ex.id, ex.type, p || { lat: ex.lat, lng: ex.lng }, d, errs); res.moved = ok && !!p;
   } else if (p) {
-    await SAVE("imp_" + S.itemId(it.type, it.serial), mtype, p, { status: "Working", serial: String(it.serial), skiAreaName: c.name, skiAreaAssignedDate: now, ...(opt.contract ? { contractType: opt.contract } : {}) }); res.moved = true;
+    const ok = await strictSave("imp_" + S.itemId(it.type, it.serial), mtype, p, { status: "Working", serial: String(it.serial), skiAreaName: c.name, skiAreaAssignedDate: now, ...(opt.contract ? { contractType: opt.contract } : {}) }, errs); res.moved = ok;
   }
 
   // 3. fleet list: the item itself and the parts mounted on it
-  const id = S.itemId(it.type, it.serial), cur = S.D.items.get(id);
-  if (cur) {
-    const patch = { location: c.name, locationRaw: rawName };
-    if (it.type === "machine" && CONTRACTS.includes(opt.contract)) patch.status = opt.contract;
-    if (Object.keys(patch).some(k => k !== "locationRaw" && cur[k] !== patch[k])) await S.saveItem({ ...cur, ...patch });
-  }
-  if (it.type === "machine") {
-    const cfg = [...S.D.configs.values()].find(x => String(x.machine) === String(it.serial));
-    if (cfg) for (const [k, t] of [["blade", "blade"], ["tiller", "tiller"], ["tracks", "track"]]) {
-      const comp = cfg[k] && S.D.items.get(S.itemId(t, cfg[k]));
-      if (comp && comp.location !== c.name) { await S.saveItem({ ...comp, location: c.name, locationRaw: rawName }); res.parts++; }
+  try {
+    const id = S.itemId(it.type, it.serial), cur = S.D.items.get(id);
+    if (cur) {
+      const patch = { location: c.name, locationRaw: rawName };
+      if (it.type === "machine" && CONTRACTS.includes(opt.contract)) patch.status = opt.contract;
+      if (Object.keys(patch).some(k => k !== "locationRaw" && cur[k] !== patch[k])) await S.saveItem({ ...cur, ...patch });
     }
-  }
+    if (it.type === "machine") {
+      const cfg = [...S.D.configs.values()].find(x => String(x.machine) === String(it.serial));
+      if (cfg) for (const [k, t] of [["blade", "blade"], ["tiller", "tiller"], ["tracks", "track"]]) {
+        const comp = cfg[k] && S.D.items.get(S.itemId(t, cfg[k]));
+        if (comp && comp.location !== c.name) { await S.saveItem({ ...comp, location: c.name, locationRaw: rawName }); res.parts++; }
+      }
+    }
+  } catch (e) { errs.push("fleet list not updated: " + nice(e)); }
 
   // 4. client records: equipment list of the new client, archive at the old ones
   for (const m of allMk().filter(m => m.type === "skiarea" && m.data)) {
     const eq = m.data.equipment || [], i = eq.findIndex(e => String(e.serial) === String(it.serial));
     if (S.norm(m.data.name) === key) {
-      if (i < 0) await SAVE(m.id, m.type, m, { ...m.data, equipment: [...eq, { serial: String(it.serial), type: mtype, assignedDate: now, contract: opt.contract || "" }] });
-      else if (opt.contract && eq[i].contract !== opt.contract) await SAVE(m.id, m.type, m, { ...m.data, equipment: eq.map((e, j) => j === i ? { ...e, contract: opt.contract } : e) });
+      if (i < 0) await strictSave(m.id, m.type, m, { ...m.data, equipment: [...eq, { serial: String(it.serial), type: mtype, assignedDate: now, contract: opt.contract || "" }] }, errs);
+      else if (opt.contract && eq[i].contract !== opt.contract) await strictSave(m.id, m.type, m, { ...m.data, equipment: eq.map((e, j) => j === i ? { ...e, contract: opt.contract } : e) }, errs);
     } else if (i >= 0) {
-      await SAVE(m.id, m.type, m, { ...m.data, equipment: eq.filter((_, j) => j !== i), archivedEquipment: [{ ...eq[i], leftDate: now }, ...(m.data.archivedEquipment || [])] });
+      await strictSave(m.id, m.type, m, { ...m.data, equipment: eq.filter((_, j) => j !== i), archivedEquipment: [{ ...eq[i], leftDate: now }, ...(m.data.archivedEquipment || [])] }, errs);
     }
   }
   return res;
 }
+export const moveKind = r => (r.errors && r.errors.length) || r.warn ? "err" : "ok";
 export function moveSummary(r) {
-  const why = { depot: " - this depot has no position yet (Clients > Locations)", notfound: " - place not found on the map: enter coordinates in Clients > Locations", offline: " - no connection: marker not moved yet" }[r.warn] || "";
-  return `${r.moved ? "Moved to" : "Location set to"} \u00AB${r.name}\u00BB${r.clientCreated ? " \u00B7 new client created" : ""}${r.parts ? ` \u00B7 ${r.parts} mounted part${r.parts > 1 ? "s" : ""} updated` : ""}${why}`;
+  if (r.errors && r.errors.length) return "NOT SAVED \u2013 " + [...new Set(r.errors)].join("; ");
+  const why = { depot: " - this depot has no position yet: unlock the pin, drag it to the depot, press Save", notfound: " - address not found on the map: type coordinates (46.5, 11.3) in the Address field, or unlock the pin and drag it", offline: " - no connection: marker not moved yet" }[r.warn] || "";
+  const lab = r.label && !["coordinates", "pin position"].includes(r.label) ? ` (found: ${r.label})` : "";
+  return `${r.moved ? "Moved to" : "Location set to"} \u00AB${r.name}\u00BB${lab}${r.clientCreated ? " \u00B7 new client created" : ""}${r.parts ? ` \u00B7 ${r.parts} mounted part${r.parts > 1 ? "s" : ""} updated` : ""}${r.dups ? ` \u00B7 note: ${r.dups} other marker${r.dups > 1 ? "s" : ""} exist for this serial number` : ""}${why}`;
 }
 
 /** called after the map popup was saved */
@@ -423,12 +451,16 @@ export async function applyMarkerLocation(marker, values) {
   const old = openLoc.get(id) || {};
   const changed = S.norm(canonLoc(name).name) !== S.norm(canonLoc(old.name || "").name);
   const pending = !!(rec.data && rec.data.positionPending);
+  const cur = marker.getLatLng(), org = dragOrigin.get(id);
+  const placed = !!org && (Math.abs(cur.lat - org.lat) > 1e-6 || Math.abs(cur.lng - org.lng) > 1e-6);   // the user dragged the pin
   const it = S.D.items.get(S.itemId(type, serial)) || { type, serial };
   try {
-    const r = await relocate(it, name, { old, changed, move: changed || pending, address: values.skiAreaAddress, contract: values.contractType });
+    const r = await relocate(it, name, { old, changed, move: changed || pending || placed, markerId: id, pos: placed ? { lat: cur.lat, lng: cur.lng } : null, address: values.skiAreaAddress, contract: values.contractType });
+    dragOrigin.delete(id);
     openLoc.set(id, { name: r.name, address: (window.__fleet.allMarkersData[id].data || {}).skiAreaAddress || "" });
-    if (changed || r.clientCreated || r.warn) toast(moveSummary(r), r.warn ? "err" : "ok");
-  } catch (e) { console.error(e); toast("Saved on the map, but the fleet list / client could not be updated: " + (e.message || e), "err"); }
+    Geo.relock(marker);
+    if (changed || placed || r.clientCreated || r.warn || r.errors.length) toast(moveSummary(r), moveKind(r));
+  } catch (e) { console.error(e); toast("NOT SAVED \u2013 " + (e.message || e), "err"); }
 }
 
 /* ---------- marker popup: position lock + link to fleet item ---------- */
@@ -441,7 +473,7 @@ export function decorate(popupEl, marker, type) {
     box.innerHTML = locked
       ? `<span>&#128274; Position follows the location above. Change the location to move the marker.</span><button class="pl-btn sm" type="button" id="plUnlock">Unlock to drag</button>`
       : `<span>&#128275; Marker can be dragged. Save to lock it again.</span>`;
-    const u = box.querySelector("#plUnlock"); if (u) u.onclick = () => { Geo.unlock(marker); toast("Drag the marker on the map, then reopen it and press Save to lock it."); window.closeCustomPopup && window.closeCustomPopup(); };
+    const u = box.querySelector("#plUnlock"); if (u) u.onclick = () => { dragOrigin.set(marker.options.markerId, marker.getLatLng()); Geo.unlock(marker); toast("Drag the marker on the map, then reopen it and press Save to lock it."); window.closeCustomPopup && window.closeCustomPopup(); };
   };
   upd(); (locEl.closest("#locationSection") || locEl.parentElement).prepend(box);
   enhanceLocationEditor(popupEl, marker, type);
