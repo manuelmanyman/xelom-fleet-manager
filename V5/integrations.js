@@ -7,14 +7,33 @@ import { doc, setDoc } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-
 
 export const mute = { on: false };                       // bulk operations (restore, fresh start) switch this on
 const clean = o => JSON.parse(JSON.stringify(o));
-export const cfg = () => ({ webhook: "", ticketListUrl: "", ticketFilter: "", archivePattern: "", aiUrl: "", aiTitle: "Company AI", ...((S.D.settings && S.D.settings.integrations) || {}) });
+export const cfg = () => ({
+  webhook: "",
+  ticketListUrl: "https://technoalpin0.sharepoint.com/sites/XelomCustomerService/Lists/Field%20Service%20Tickets/AllItems.aspx",
+  ticketFilter: "",
+  archivePattern: "https://technoalpin0.sharepoint.com/sites/XelomCustomerService/Machine%20Archive/Forms/AllItems.aspx?id=%2Fsites%2FXelomCustomerService%2FMachine%20Archive%2F{serial}",
+  aiUrl: "https://yethi.technoalpin.com/",
+  aiTitle: "Yethi AI",
+  ...((S.D.settings && S.D.settings.integrations) || {})
+});
 export const saveCfg = patch => S.saveSettings({ integrations: { ...cfg(), ...patch } });
 export function safeUrl(u) { try { const x = new URL(String(u)); return x.protocol === "https:" || x.protocol === "http:" ? x.href : ""; } catch { return ""; } }
 export const fill = (p, o) => String(p || "").replace(/\{(\w+)\}/g, (m, k) => encodeURIComponent(o[k] ?? ""));
 /** link to the SharePoint ticket list, filtered to one machine when a filter pattern is configured */
 export function ticketsUrlFor(serial) { const c = cfg(); return safeUrl(c.ticketFilter ? fill(c.ticketFilter, { serial }) : c.ticketListUrl); }
 /** link to the machine's archive folder / page in SharePoint */
-export function archiveUrlFor(serial) { const c = cfg(); return c.archivePattern ? safeUrl(fill(c.archivePattern, { serial })) : ""; }
+export function archiveUrlFor(serial) {
+  const c = cfg();
+  const pattern = String(c.archivePattern || "");
+  if (!pattern) return "";
+  if (pattern.includes("{serial}")) return safeUrl(fill(pattern, { serial }));
+  const s = String(serial || "").trim();
+  if (!s) return safeUrl(pattern);
+  const enc = encodeURIComponent(s);
+  const viaEncodedPath = pattern.replace(/(%2F)\d{6,}(?=(&|$))/i, "$1" + enc);
+  if (viaEncodedPath !== pattern) return safeUrl(viaEncodedPath);
+  return safeUrl(pattern.replace(/\b\d{6,}\b/, s));
+}
 
 /** One call for everything that happens: audit trail (Firestore auditLog, admin-readable) + optional webhook for Power Automate. */
 export async function emit(event, data = {}) {

@@ -114,7 +114,7 @@ function links() {
     <div class="card pad"><b>Links to SharePoint (no pipeline needed)</b><div class="pl-hint">Paste web addresses from SharePoint. Use <code>{serial}</code> where the machine serial number belongs, <code>{id}</code> for a ticket ID.</div>
       <label>Ticket list (opens from the Service tab)<input id="lkList" value="${esc(c.ticketListUrl)}" placeholder="https://…sharepoint.com/sites/…/Lists/Tickets/AllItems.aspx" ${dis}></label>
       <label>Tickets of one machine (filtered view)<input id="lkFilter" value="${esc(c.ticketFilter)}" placeholder="https://…/AllItems.aspx?FilterField1=SerialNumber&amp;FilterValue1={serial}" ${dis}></label>
-      <label>Machine archive folder / page<input id="lkArch" value="${esc(c.archivePattern)}" placeholder="https://…/Shared Documents/Machines/{serial}" ${dis}></label>
+      <label>Machine archive folder / page<input id="lkArch" value="${esc(c.archivePattern)}" placeholder="https://…Machine%20Archive…{serial}" ${dis}></label>
       <label>Single ticket (item link)<input id="lkItem" value="${esc(st.ticketUrlPattern || "")}" placeholder="https://…/Lists/Tickets/DispForm.aspx?ID={id}" ${dis}></label><div class="pl-error" id="lkErr"></div>${admin ? btn("lksave", "Save links", "primary") : '<div class="pl-hint">Only administrators can change this.</div>'}</div>
     <div class="card pad"><b>Internal company AI</b><div class="pl-hint">Embed an internal AI webpage inside the app. The webpage must allow embedding (no X-Frame-Options / CSP frame restrictions).</div>
       <label>Assistant name<input id="lkAiTitle" value="${esc(c.aiTitle || "Company AI")}" placeholder="Company AI" ${dis}></label>
@@ -230,6 +230,7 @@ async function saveLinks() {
   const E = el.querySelector("#lkErr"); E.textContent = ""; const ok = u => !u || /^https:\/\//i.test(u); const l = val("lkList"), f = val("lkFilter"), a = val("lkArch"), it = val("lkItem"), aiUrl = val("lkAiUrl"), aiTitle = val("lkAiTitle") || "Company AI";
   for (const [u, n] of [[l, "Ticket list"], [f, "Machine tickets"], [a, "Archive"], [it, "Single ticket"], [aiUrl, "Internal AI"]]) if (!ok(u)) { E.textContent = n + ": the address must start with https://"; return; }
   if (it && !it.includes("{id}")) { E.textContent = "Single ticket: the address must contain {id}."; return; }
+  if (a && !a.includes("{serial}") && !/%2F\d{6,}([&]|$)/i.test(a) && !/\b\d{6,}\b/.test(a)) { E.textContent = "Machine archive: use {serial} so each machine opens its own archive."; return; }
   await I.saveCfg({ ticketListUrl: l, ticketFilter: f, archivePattern: a, aiUrl, aiTitle }); await C.saveSettings({ ticketUrlPattern: it }); I.emit("links.saved", {}); toast("Saved", "ok");
 }
 async function saveHook() { const u = val("lkHook"); if (u && !/^https:\/\//i.test(u)) { el.querySelector("#lkErr").textContent = "The flow URL must start with https://"; return; } await I.saveCfg({ webhook: u }); I.emit("webhook.changed", { set: !!u }); toast(u ? "Flow URL saved" : "Flow URL removed", "ok"); }
