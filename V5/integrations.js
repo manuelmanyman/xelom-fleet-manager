@@ -7,15 +7,24 @@ import { doc, setDoc } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-
 
 export const mute = { on: false };                       // bulk operations (restore, fresh start) switch this on
 const clean = o => JSON.parse(JSON.stringify(o));
-export const cfg = () => ({
+const DEFAULTS = {
   webhook: "",
   ticketListUrl: "https://technoalpin0.sharepoint.com/sites/XelomCustomerService/Lists/Field%20Service%20Tickets/AllItems.aspx",
-  ticketFilter: "",
+  ticketFilter: "https://technoalpin0.sharepoint.com/sites/XelomCustomerService/Lists/Field%20Service%20Tickets/AllItems.aspx?FilterField1=Machine&FilterValue1={serial}",
   archivePattern: "https://technoalpin0.sharepoint.com/sites/XelomCustomerService/Machine%20Archive/Forms/AllItems.aspx?id=%2Fsites%2FXelomCustomerService%2FMachine%20Archive%2F{serial}",
   aiUrl: "https://yethi.technoalpin.com/",
-  aiTitle: "Yethi AI",
-  ...((S.D.settings && S.D.settings.integrations) || {})
-});
+  aiTitle: "Yethi AI"
+};
+export const cfg = () => {
+  const saved = (S.D.settings && S.D.settings.integrations) || {};
+  const out = { ...DEFAULTS, ...saved };
+  if (!out.ticketListUrl) out.ticketListUrl = DEFAULTS.ticketListUrl;
+  if (!out.ticketFilter) out.ticketFilter = DEFAULTS.ticketFilter;
+  if (!out.archivePattern) out.archivePattern = DEFAULTS.archivePattern;
+  if (!out.aiUrl) out.aiUrl = DEFAULTS.aiUrl;
+  if (!out.aiTitle) out.aiTitle = DEFAULTS.aiTitle;
+  return out;
+};
 export const saveCfg = patch => S.saveSettings({ integrations: { ...cfg(), ...patch } });
 export function safeUrl(u) { try { const x = new URL(String(u)); return x.protocol === "https:" || x.protocol === "http:" ? x.href : ""; } catch { return ""; } }
 export const fill = (p, o) => String(p || "").replace(/\{(\w+)\}/g, (m, k) => encodeURIComponent(o[k] ?? ""));

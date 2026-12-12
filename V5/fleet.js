@@ -1,5 +1,6 @@
 // fleet.js - Fleet view: machines, blades, tillers, tracks, chargers, configurations, compatibility, import
 import * as S from "./store.js";
+import * as I from "./integrations.js";
 import { esc, toast, canonLoc, syncAllMarkers, ensureMarker, markerFor, relocate, moveSummary, moveKind, attachLocationPicker, CONTRACTS } from "./app.js";
 let ctx = null, el = null, tab = "configs", q = "", fStatus = "", fSize = "", fBase = "";
 export const TYPES = ["machine", "blade", "tiller", "track", "charger"];
@@ -83,6 +84,7 @@ function onInput(e) {
   else if (t.id === "fstatus") { fStatus = t.value; renderFleet(); } else if (t.id === "fsize") { fSize = t.value; renderFleet(); } else if (t.id === "fbase") { fBase = t.value; renderFleet(); }
 }
 function onClick(e) {
+  if (e.target.closest("[data-machine-link]")) return;
   const b = e.target.closest("[data-a]"); if (!b) return; const a = b.dataset.a;
   if (a === "tab") { tab = b.dataset.t; q = ""; renderFleet(); }
   else if (a === "newcfg") openConfigurator("");
@@ -133,8 +135,10 @@ function renderList(type) {
   const cols = { machine: ["year", "size", "location", "status"], blade: ["size", "year", "location", "technicalStatus"], tiller: ["year", "size", "plateType", "location"], track: ["size", "material", "height", "location"], charger: ["manufacturer", "power", "location", "year"] }[type];
   const head = { year: "Year", size: "Size", location: "Location", status: "Status", technicalStatus: "Tech. status", plateType: "Plates", material: "Material", height: "Height", manufacturer: "Manufacturer", power: "Power" };
   const rows = list.map(x => { const c = cfgOf(type, x.serial); const mk = type === "machine" || type === "charger" ? markerFor(x) : null;
-    return `<tr class="click" data-a="item" data-t="${type}" data-s="${esc(x.serial)}"><td class="mono"><b>${esc(x.serial)}</b></td>${cols.map(k => `<td>${esc(x[k] || "—")}${k === "location" && x.base ? `<span class="sub">${esc(x.base)}</span>` : ""}</td>`).join("")}<td>${badge(stateOf(type, x))}${c && type !== "machine" ? `<span class="sub">on ${esc(c.machine)}</span>` : ""}</td></tr>`; }).join("");
-  return filterBar() + `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Serial</th>${cols.map(k => `<th>${head[k]}</th>`).join("")}<th>State</th></tr></thead><tbody>${rows || `<tr><td colspan="${cols.length + 2}" class="empty">Nothing found.</td></tr>`}</tbody></table></div><div class="pl-hint" style="margin-top:8px">${list.length} of ${items(type).length} shown. Click a row to open, edit or scrap the item.</div>`;
+    const links = type === "machine" ? `<td class="machine-links"><a class="pl-btn sm" href="${esc(I.archiveUrlFor(x.serial))}" target="_blank" rel="noopener" data-machine-link>Archive</a><a class="pl-btn sm" href="${esc(I.ticketsUrlFor(x.serial))}" target="_blank" rel="noopener" data-machine-link>Tickets</a></td>` : "";
+    return `<tr class="click" data-a="item" data-t="${type}" data-s="${esc(x.serial)}"><td class="mono"><b>${esc(x.serial)}</b></td>${cols.map(k => `<td>${esc(x[k] || "—")}${k === "location" && x.base ? `<span class="sub">${esc(x.base)}</span>` : ""}</td>`).join("")}<td>${badge(stateOf(type, x))}${c && type !== "machine" ? `<span class="sub">on ${esc(c.machine)}</span>` : ""}</td>${links}</tr>`; }).join("");
+  const actionsHead = type === "machine" ? "<th>SharePoint</th>" : "";
+  return filterBar() + `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Serial</th>${cols.map(k => `<th>${head[k]}</th>`).join("")}<th>State</th>${actionsHead}</tr></thead><tbody>${rows || `<tr><td colspan="${cols.length + 2 + (type === "machine" ? 1 : 0)}" class="empty">Nothing found.</td></tr>`}</tbody></table></div><div class="pl-hint" style="margin-top:8px">${list.length} of ${items(type).length} shown. Click a row to open, edit or scrap the item.</div>`;
 }
 
 /* ================= item dialog ================= */
@@ -150,7 +154,7 @@ function openItem(type, serial) {
   const mk = (type === "machine" || type === "charger") ? markerFor(x) : null;
   ctx.UI.openModal(`<div class="pl-modal-head"><h3>${ONE[type]} · ${esc(serial)}</h3><button class="pl-x" data-close>&times;</button></div>
     <div class="pl-modal-body"><div class="info-box">${c ? "Part of configuration of machine <b>" + esc(c.machine) + "</b>" : "Available stock"}${x.importNote ? "<br>⚠ " + esc(x.importNote) : ""}</div><div class="fgrid">${fieldsHtml(type, x, "it")}</div><div class="pl-error" id="itErr"></div></div>
-    <div class="pl-modal-foot"><button class="pl-btn primary" id="itSave">Save</button>${mk ? '<button class="pl-btn" id="itMap">Show on map</button>' : ""}<button class="pl-btn danger" id="itScrap">Scrap…</button><button class="pl-btn ghost" data-close>Close</button></div>`, { onMount: ({ el: d, close }) => {
+    <div class="pl-modal-foot"><button class="pl-btn primary" id="itSave">Save</button>${type === "machine" ? `<a class="pl-btn" href="${esc(I.archiveUrlFor(serial))}" target="_blank" rel="noopener">SharePoint archive</a><a class="pl-btn" href="${esc(I.ticketsUrlFor(serial))}" target="_blank" rel="noopener">Service tickets</a>` : ""}${mk ? '<button class="pl-btn" id="itMap">Show on map</button>' : ""}<button class="pl-btn danger" id="itScrap">Scrap…</button><button class="pl-btn ghost" data-close>Close</button></div>`, { onMount: ({ el: d, close }) => {
     d.querySelector("#itSave").onclick = async () => {
       const v = readFields(type, "it", d); const err = d.querySelector("#itErr");
       if (!v.serial) { err.textContent = "Serial number is required."; return; }

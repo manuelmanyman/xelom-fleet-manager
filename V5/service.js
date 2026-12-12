@@ -155,14 +155,14 @@ function archiveHtml() {
   return `<div class="xv-bar"><input id="arq" class="xv-input" type="search" placeholder="Search serial, client, location…" value="${esc(A.q)}" autocomplete="off">
     <label class="pl-chk"><input type="checkbox" id="arall" ${A.showArchived ? "checked" : ""}> show archived</label><span class="grow"></span>
     ${btn("arimport", "Import Excel")}${btn("arexport", "Export Excel")}${btn("arsync", "Sync to SharePoint")}</div>
-    <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Machine</th><th>Year</th><th>Size</th><th>Location</th><th>Base</th><th>Status</th><th class="num">Open work</th><th class="num">Tickets</th></tr></thead><tbody>${list.map(x => `<tr class="click" data-a="arrow" data-s="${esc(x.serial)}"><td class="mono"><b>${esc(x.serial)}</b>${x.archived ? ' <span class="badge former">archived</span>' : ""}</td><td>${esc(x.year || "—")}</td><td>${esc(x.size || "—")}</td><td>${esc(x.location || "—")}</td><td>${esc(x.base || "—")}</td><td>${esc(x.status || "—")}</td><td class="num">${open(x.serial) || "—"}</td><td class="num">${tk.get(x.serial) || "—"}</td></tr>`).join("") || `<tr><td colspan="8" class="empty">${all.length ? "Nothing found." : "No machines yet - use Import Excel, or Fleet &gt; Import."}</td></tr>`}</tbody></table></div>
+    <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Machine</th><th>Year</th><th>Size</th><th>Location</th><th>Base</th><th>Status</th><th class="num">Open work</th><th class="num">Tickets</th><th>SharePoint</th></tr></thead><tbody>${list.map(x => `<tr class="click" data-a="arrow" data-s="${esc(x.serial)}"><td class="mono"><b>${esc(x.serial)}</b>${x.archived ? ' <span class="badge former">archived</span>' : ""}</td><td>${esc(x.year || "—")}</td><td>${esc(x.size || "—")}</td><td>${esc(x.location || "—")}</td><td>${esc(x.base || "—")}</td><td>${esc(x.status || "—")}</td><td class="num">${open(x.serial) || "—"}</td><td class="num">${tk.get(x.serial) || "—"}</td><td class="machine-links"><a class="pl-btn sm" href="${esc(I.archiveUrlFor(x.serial))}" target="_blank" rel="noopener" data-machine-link>Archive</a><a class="pl-btn sm" href="${esc(I.ticketsUrlFor(x.serial))}" target="_blank" rel="noopener" data-machine-link>Tickets</a></td></tr>`).join("") || `<tr><td colspan="9" class="empty">${all.length ? "Nothing found." : "No machines yet - use Import Excel, or Fleet &gt; Import."}</td></tr>`}</tbody></table></div>
     <div class="pl-hint">Archived machines stay here with their full history and disappear from the Fleet lists. Nothing is deleted.</div>`;
 }
 function linksHtml(x) {
-  const auto = [[I.ticketsUrlFor(x.serial), "Tickets for this machine (SharePoint)"], [I.archiveUrlFor(x.serial), "Machine archive folder (SharePoint)"]].filter(a => a[0]);
+  const auto = [[I.archiveUrlFor(x.serial), "Open machine archive"], [I.ticketsUrlFor(x.serial), "Open service tickets (filtered to " + x.serial + ")"]].filter(a => a[0]);
   const man = I.linksOf(x);
   const kinds = { ticket: "Ticket", archive: "Archive / document", doc: "Other link" };
-  return `${auto.map(([u, t]) => `<div style="margin:3px 0"><a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)} &#8599;</a></div>`).join("")}
+  return `<div class="machine-links">${auto.map(([u, t]) => `<a class="pl-btn sm" href="${esc(u)}" target="_blank" rel="noopener">${esc(t)} &#8599;</a>`).join("")}</div>
     ${man.map((l, i) => `<div style="display:flex;gap:8px;align-items:center;margin:3px 0"><span class="badge">${esc(kinds[l.kind] || l.kind)}</span>${l.url ? `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.title || l.id || l.url)} &#8599;</a>` : `<span>${esc(l.title || "")} <b class="mono">${esc(l.id)}</b></span>`}<span class="muted" style="font-size:11.5px">${esc(fmt(l.ts))}</span><span class="grow" style="flex:1"></span><button class="mini" data-rmlink="${i}" title="Remove">&times;</button></div>`).join("") || (auto.length ? "" : '<div class="muted" style="font-size:13px">No links yet. Add a SharePoint ticket or archive link below - no Microsoft sign-in needed.</div>')}
     <div class="pl-grid2" style="margin-top:8px"><div><select id="lnKind">${Object.entries(kinds).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></div><div><input id="lnId" placeholder="Ticket ID (optional)"></div></div>
     <input id="lnUrl" placeholder="https://… link to the SharePoint item / folder" style="margin-top:6px"><input id="lnTitle" placeholder="Title (optional)" style="margin-top:6px"><button class="pl-btn sm" id="lnAdd" style="margin-top:6px">Add link</button><div class="pl-error" id="lnErr"></div>`;
@@ -317,6 +317,7 @@ function m365Dialog() {
 
 /* ====================================================== clicks ====================================================== */
 async function onClick(e) {
+  if (e.target.closest("[data-machine-link]")) return;
   const b = e.target.closest("[data-a]"); if (!b) return; const a = b.dataset.a;
   try {
     if (a === "tab") { tab = b.dataset.t; render(); if (tab === "tickets" && M.isSignedIn() && !T.lists) autoLoad(); }

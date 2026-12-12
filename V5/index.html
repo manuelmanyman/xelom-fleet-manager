@@ -1491,6 +1491,7 @@
     import { collection, doc, setDoc, deleteDoc, onSnapshot, updateDoc } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-firestore.js";
     import { initPlanner } from "./planner-main.js";
     import * as Geo from "./geo.js";
+    import * as Integrations from "./integrations.js";
 
     // database + login live in fb.js / auth.js; nothing below runs before somebody is signed in
     import { db } from "./fb.js";
@@ -2137,6 +2138,10 @@
                     <option ${status==="Working"?"selected":""}>Working</option>
                     <option ${status==="Issue"?"selected":""}>Issue</option>
                   </select>
+                  <div class="machine-links popup-machine-links">
+                    <a class="pl-btn sm" id="machineArchiveLink" data-serial-link="archive" href="${escapeHtml(Integrations.archiveUrlFor(data.serial || ""))}" target="_blank" rel="noopener">Machine archive</a>
+                    <a class="pl-btn sm" id="machineTicketsLink" data-serial-link="tickets" href="${escapeHtml(Integrations.ticketsUrlFor(data.serial || ""))}" target="_blank" rel="noopener">Service tickets</a>
+                  </div>
                 </div>
               </div>
               <div class="groomer-popup-details">
@@ -2198,6 +2203,10 @@
             
             <div class="groomer-tab-content" id="tab-issues">
               <div id="issueContent">${renderIssueContent(data)}</div>
+              <div class="machine-links popup-machine-links">
+                <a class="pl-btn sm" data-serial-link="archive" href="${escapeHtml(Integrations.archiveUrlFor(data.serial || ""))}" target="_blank" rel="noopener">Open issue archive in SharePoint</a>
+                <a class="pl-btn sm" data-serial-link="tickets" href="${escapeHtml(Integrations.ticketsUrlFor(data.serial || ""))}" target="_blank" rel="noopener">Open all tickets for this machine</a>
+              </div>
             </div>
             
             <div class="popup-actions">
@@ -2491,6 +2500,15 @@
         setupLocationChangeHandler(popupEl, data, marker);
         
         const statusSelect = popupEl.querySelector('#status');
+        const serialInput = popupEl.querySelector('#serial');
+        if (serialInput) serialInput.addEventListener('input', () => {
+          popupEl.querySelectorAll('[data-serial-link]').forEach(link => {
+            const serial = serialInput.value.trim();
+            link.href = link.dataset.serialLink === "archive"
+              ? Integrations.archiveUrlFor(serial)
+              : Integrations.ticketsUrlFor(serial);
+          });
+        });
         const imgEl = popupEl.querySelector('#groomerStatusImg');
         if (statusSelect && imgEl) {
           statusSelect.addEventListener('change', () => {
