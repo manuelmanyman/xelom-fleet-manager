@@ -184,4 +184,24 @@ html[data-theme=light] .badge.ok,html[data-theme=light] .badge.free,html[data-th
 .xv-tabs button.dng{color:var(--danger)}
 .dz{display:flex;align-items:center;gap:12px;justify-content:space-between;padding:12px 0;border-bottom:1px solid var(--line-2)}.dz:last-child{border-bottom:0}.dz>div{min-width:0}
 .dropdown-menu button svg.ic{width:18px;height:18px}
+
+.map-issues-panel{position:fixed;top:calc(var(--hdr-total) + 64px);left:12px;width:min(360px,calc(100vw - 24px));max-height:calc(100vh - var(--hdr-total) - 84px);z-index:1002;background:var(--bg-1);border:1px solid var(--line-2);border-radius:14px;box-shadow:var(--shadow);overflow:hidden}
+.map-issues-panel[hidden]{display:none}
+.map-issues-head{display:flex;align-items:flex-start;justify-content:space-between;padding:12px 12px 10px;border-bottom:1px solid var(--line-2)}
+.map-issues-head>div{display:flex;flex-direction:column;gap:2px}
+.map-issues-head .muted{font-size:12px}
+.map-issues-close{border:0;background:transparent;color:var(--muted);font-size:22px;line-height:20px;cursor:pointer}
+.map-issues-filters{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line-2)}
+.map-issues-filters select{height:36px;border:1px solid var(--line-3);border-radius:8px;background:var(--bg-2);color:var(--text)}
+#mapIssuesList{max-height:calc(100vh - var(--hdr-total) - 190px);overflow:auto}
+.map-issue-row{width:100%;display:flex;align-items:flex-start;gap:9px;padding:10px 12px;border:0;border-bottom:1px solid var(--line-2);background:transparent;color:var(--text);text-align:left;cursor:pointer}
+.map-issue-row:hover{background:var(--bg-2)}
+.map-issue-state{width:9px;height:9px;border-radius:50%;background:var(--accent);margin-top:5px;flex:none}
+.map-issue-state.no{background:var(--danger)}.map-issue-state.ok{background:var(--ok)}
+.map-issue-copy{min-width:0;display:flex;flex:1;flex-direction:column;gap:5px}
+.map-issue-copy>span{display:flex;align-items:center;flex-wrap:wrap;gap:5px}
+.map-issue-machine{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px;color:var(--muted)}
+.map-issues-empty{padding:28px 12px;text-align:center;color:var(--muted)}
+.ai-view{height:calc(100vh - var(--hdr-total) - 28px)}
+.ai-frame{width:100%;height:100%;border:1px solid var(--line-2);border-radius:14px;background:#fff}
 html[data-role=viewer] #addMarkerBtn,html[data-role=viewer] #plNew,html[data-role=viewer] .pl-btn.primary[data-a=add],html[data-role=viewer] .pl-btn.primary[data-a=newcfg]{display:none!important}

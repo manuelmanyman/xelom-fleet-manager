@@ -72,6 +72,11 @@ export function openTaskDialog(task, defaults = {}) {
         <div><label>Start</label><input id="plfStart" type="date" value="${esc(t.startDate || "")}"></div>
         <div><label>End</label><input id="plfEnd" type="date" value="${esc(t.endDate || "")}"></div>
       </div>
+      <div class="pl-grid2" id="plfMoveRow" style="display:none">
+        <div><label id="plfMoveLabel">Destination / pickup location</label><input id="plfLocation" type="text" list="plfClientList" placeholder="Client, ski area or address" value="${esc(t.destinationLocation || "")}"></div>
+        <div><label>Client / contact</label><input id="plfClient" type="text" placeholder="New or existing client" value="${esc(t.clientName || "")}"></div>
+      </div>
+      <datalist id="plfClientList">${machines.map(m => m.location ? `<option value="${esc(m.location)}">` : "").join("")}</datalist>
       <div class="pl-hint" id="plfDateHint"></div>
       <div class="pl-grid2" id="plfTimeRow">
         <div><label>From (time, optional)</label><input id="plfStartTime" type="time" value="${esc(t.startTime || "")}"></div>
@@ -116,7 +121,10 @@ export function openTaskDialog(task, defaults = {}) {
       updLink(); updDates();
       const applyType = () => {
         const mt = C.isMachineType(q("#plfType").value);
+        const move = ["delivery", "pickup"].includes(q("#plfType").value);
         ["#plfMachineBox", "#plfTicketRow", "#plfTicketLink", "#plfStatusRow"].forEach(sel => { const n = q(sel); if (n) n.style.display = mt ? "" : "none"; });
+        q("#plfMoveRow").style.display = move ? "" : "none";
+        q("#plfMoveLabel").textContent = q("#plfType").value === "delivery" ? "Delivery destination" : "Pickup location";
         const sb = q("#plfStatusRow"); if (sb && !mt) sb.style.display = "none";
         q("#plfTimeRow").style.display = "";
         const hot = q("#plfType").value === "hotline"; if (hot) q("#plfTimeRow").style.display = "none";
@@ -140,12 +148,15 @@ export function openTaskDialog(task, defaults = {}) {
         assignedTechnician: q("#plfTech").value.trim(),
         ticketId: q("#plfTicketId").value.trim(), ticketUrl: q("#plfTicketUrl").value.trim(),
         description: q("#plfDesc").value
+        ,clientName: q("#plfClient").value.trim()
+        ,destinationLocation: q("#plfLocation").value.trim()
       });
       const save = async (patch) => {
         const v = { ...collect(), ...(patch || {}) };
         const err = q("#plfErr"); err.textContent = "";
         if (C.isMachineType(v.type) && !v.markerId) { err.textContent = "Please select a machine."; return; }
         if (C.isMachineType(v.type) && !v.title) { err.textContent = "Please enter a title."; return; }
+        if (["delivery", "pickup"].includes(v.type) && v.status === "done" && !v.destinationLocation) { err.textContent = "Enter the delivery destination or pickup location before completing this work order."; return; }
         if (!C.isMachineType(v.type) && !v.assignedTechnician) { err.textContent = "Please enter the technician for this block."; return; }
         if (!C.isMachineType(v.type) && !v.startDate) { err.textContent = "Please enter a start date."; return; }
         if (v.ticketUrl && !/^https?:\/\//i.test(v.ticketUrl)) { err.textContent = "Ticket URL must start with http:// or https://"; return; }

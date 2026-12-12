@@ -7,7 +7,7 @@ import { doc, setDoc } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-
 
 export const mute = { on: false };                       // bulk operations (restore, fresh start) switch this on
 const clean = o => JSON.parse(JSON.stringify(o));
-export const cfg = () => ({ webhook: "", ticketListUrl: "", ticketFilter: "", archivePattern: "", ...((S.D.settings && S.D.settings.integrations) || {}) });
+export const cfg = () => ({ webhook: "", ticketListUrl: "", ticketFilter: "", archivePattern: "", aiUrl: "", aiTitle: "Company AI", ...((S.D.settings && S.D.settings.integrations) || {}) });
 export const saveCfg = patch => S.saveSettings({ integrations: { ...cfg(), ...patch } });
 export function safeUrl(u) { try { const x = new URL(String(u)); return x.protocol === "https:" || x.protocol === "http:" ? x.href : ""; } catch { return ""; } }
 export const fill = (p, o) => String(p || "").replace(/\{(\w+)\}/g, (m, k) => encodeURIComponent(o[k] ?? ""));

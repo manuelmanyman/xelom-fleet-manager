@@ -116,6 +116,9 @@ function links() {
       <label>Tickets of one machine (filtered view)<input id="lkFilter" value="${esc(c.ticketFilter)}" placeholder="https://…/AllItems.aspx?FilterField1=SerialNumber&amp;FilterValue1={serial}" ${dis}></label>
       <label>Machine archive folder / page<input id="lkArch" value="${esc(c.archivePattern)}" placeholder="https://…/Shared Documents/Machines/{serial}" ${dis}></label>
       <label>Single ticket (item link)<input id="lkItem" value="${esc(st.ticketUrlPattern || "")}" placeholder="https://…/Lists/Tickets/DispForm.aspx?ID={id}" ${dis}></label><div class="pl-error" id="lkErr"></div>${admin ? btn("lksave", "Save links", "primary") : '<div class="pl-hint">Only administrators can change this.</div>'}</div>
+    <div class="card pad"><b>Internal company AI</b><div class="pl-hint">Embed an internal AI webpage inside the app. The webpage must allow embedding (no X-Frame-Options / CSP frame restrictions).</div>
+      <label>Assistant name<input id="lkAiTitle" value="${esc(c.aiTitle || "Company AI")}" placeholder="Company AI" ${dis}></label>
+      <label>Assistant webpage<input id="lkAiUrl" value="${esc(c.aiUrl || "")}" placeholder="https://…" ${dis}></label>${admin ? btn("lksave", "Save links", "primary") : ""}</div>
     <div class="card pad"><b>Power Automate / Power Apps (later)</b><div class="pl-hint">The app can tell a Power Automate flow about everything that happens (ticket planned, task done, machine archived, user added …). Leave empty until the flow exists - nothing is sent. Details: POWER_AUTOMATE.md.</div>
       <label>Flow URL (“When an HTTP request is received”)<input id="lkHook" value="${esc(c.webhook)}" placeholder="https://prod-…logic.azure.com/workflows/…" ${dis}></label>${admin ? `<div class="row">${btn("hooksave", "Save flow URL", "primary")}${btn("hooktest", "Send test event")}${btn("hookfmt", "Show event format")}</div>` : ""}</div>`;
 }
@@ -224,10 +227,10 @@ async function onClick(e) {
   } catch (err) { toast(err.message || String(err), "err"); }
 }
 async function saveLinks() {
-  const E = el.querySelector("#lkErr"); E.textContent = ""; const ok = u => !u || /^https:\/\//i.test(u); const l = val("lkList"), f = val("lkFilter"), a = val("lkArch"), it = val("lkItem");
-  for (const [u, n] of [[l, "Ticket list"], [f, "Machine tickets"], [a, "Archive"], [it, "Single ticket"]]) if (!ok(u)) { E.textContent = n + ": the address must start with https://"; return; }
+  const E = el.querySelector("#lkErr"); E.textContent = ""; const ok = u => !u || /^https:\/\//i.test(u); const l = val("lkList"), f = val("lkFilter"), a = val("lkArch"), it = val("lkItem"), aiUrl = val("lkAiUrl"), aiTitle = val("lkAiTitle") || "Company AI";
+  for (const [u, n] of [[l, "Ticket list"], [f, "Machine tickets"], [a, "Archive"], [it, "Single ticket"], [aiUrl, "Internal AI"]]) if (!ok(u)) { E.textContent = n + ": the address must start with https://"; return; }
   if (it && !it.includes("{id}")) { E.textContent = "Single ticket: the address must contain {id}."; return; }
-  await I.saveCfg({ ticketListUrl: l, ticketFilter: f, archivePattern: a }); await C.saveSettings({ ticketUrlPattern: it }); I.emit("links.saved", {}); toast("Saved", "ok");
+  await I.saveCfg({ ticketListUrl: l, ticketFilter: f, archivePattern: a, aiUrl, aiTitle }); await C.saveSettings({ ticketUrlPattern: it }); I.emit("links.saved", {}); toast("Saved", "ok");
 }
 async function saveHook() { const u = val("lkHook"); if (u && !/^https:\/\//i.test(u)) { el.querySelector("#lkErr").textContent = "The flow URL must start with https://"; return; } await I.saveCfg({ webhook: u }); I.emit("webhook.changed", { set: !!u }); toast(u ? "Flow URL saved" : "Flow URL removed", "ok"); }
 async function testHook() { if (!I.cfg().webhook) return toast("Save a flow URL first", "err"); await I.emit("test", { note: "Test from Settings" }); toast("Test event sent (check the flow run history)", "ok"); }

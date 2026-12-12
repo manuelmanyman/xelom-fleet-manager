@@ -7,6 +7,7 @@ import {
   collection, doc, setDoc, deleteDoc, onSnapshot
 } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-firestore.js";
 import { emit as audit } from "./integrations.js";
+import * as FS from "./store.js";
 
 /* ------------------------------------------------------------------ *
  * 1. DATA MODEL  (Firestore collection "serviceTasks")
@@ -45,6 +46,8 @@ export const TYPE_META = {
   repair:    { label: "Repair",           color: "#ff9f43", machine: true,  from: "08:00", to: "17:00" },
   rework:    { label: "Rework",           color: "#ffcc00", machine: true,  from: "08:00", to: "17:00" },
   emergency: { label: "Emergency repair", color: "#ff3b30", machine: true,  from: "08:00", to: "17:00" },
+  delivery:  { label: "Machine delivery", color: "#4cc38a", machine: true,  from: "08:00", to: "17:00" },
+  pickup:    { label: "Machine pickup",   color: "#c084fc", machine: true,  from: "08:00", to: "17:00" },
   hq:        { label: "Working in HQ",    color: "#4cc38a", machine: false, from: "08:00", to: "17:00" },
   holiday:   { label: "Holiday",          color: "#c084fc", machine: false, from: "08:00", to: "17:00" },
   sick:      { label: "Sick leave",       color: "#f472b6", machine: false, from: "08:00", to: "17:00" },
@@ -162,6 +165,8 @@ export function normalizeTask(t) {
     startTime: /^\d{2}:\d{2}$/.test(t.startTime || "") ? t.startTime : "",
     endTime: /^\d{2}:\d{2}$/.test(t.endTime || "") ? t.endTime : "",
     source: t.source || "manual"
+    ,clientName: (t.clientName || "").trim()
+    ,destinationLocation: (t.destinationLocation || "").trim()
   };
   if (!isMachineType(n.type)) { n.markerId = ""; n.ticketId = ""; n.ticketUrl = ""; }
   if (!n.startDate) n.endDate = null;
@@ -180,6 +185,19 @@ export async function saveTask(t) {
   S.tasks.set(n.id, n); emit();                       // optimistic
   await setDoc(doc(S.db, "serviceTasks", n.id), clean(n));
   audit("task.saved", { id: n.id, type: n.type, status: n.status, title: n.title, machine: n.machineSerial, technician: n.assignedTechnician, start: n.startDate, end: n.endDate, ticketId: n.ticketId });
+  if (n.status === "done" && ["delivery", "pickup"].includes(n.type) && n.machineSerial && n.destinationLocation) {
+    const type = n.machineType === "charger" ? "charger" : "machine";
+    const old = FS.D.items.get(type + "_" + n.machineSerial) || { type, serial: n.machineSerial };
+    const loc = n.destinationLocation.trim();
+    await FS.saveItem({ ...old, type, serial: n.machineSerial, location: loc, locationRaw: loc, status: n.type === "delivery" ? "At client" : "In transit" });
+    try {
+      const app = await import("./app.js");
+      await app.relocate({ ...old, type, serial: n.machineSerial, location: loc }, loc, {
+        old: { name: old.location || "" }, changed: true,
+        contract: type === "machine" && n.type === "delivery" ? "At client" : undefined
+      });
+    } catch (e) { console.warn("Work order location update:", e); }
+  }
   return n;
 }
 export async function deleteTask(id) {

@@ -8,6 +8,8 @@ import { mountService, renderService, openM365Settings } from "./service.js";
 import { mountSettings, renderSettings } from "./settings.js";
 import * as AU from "./auth.js";
 import * as M from "./m365.js";
+import * as C from "./planner-core.js";
+import { mountAI, renderAI } from "./ai.js";
 import { doc as fsDoc, setDoc as fsSet, getDocFromServer as fsGetServer } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-firestore.js";
 
 export const hooks = { onView: null };
@@ -27,6 +29,8 @@ const ICONS = {
   dots: '<circle cx="12" cy="5.500" r="1.200"/><circle cx="12" cy="12" r="1.200"/><circle cx="12" cy="18.500" r="1.200"/>',
   layers: '<path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 13 9 5 9-5"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
+  ai: '<path d="M8 8h8v8H8z"/><path d="M12 3v5M12 16v5M3 12h5M16 12h5M7 7l3 3M14 14l3 3M17 7l-3 3M10 14l-3 3"/>',
+  ticket: '<path d="M5 4h14v16H5z"/><path d="M8 8h8M8 12h8M8 16h5"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/>',
   service: '<path d="M14.5 5.5a4 4 0 0 0-5 5L4 16l4 4 5.5-5.500a4 4 0 0 0 5-5L16 12.500 12 9Z"/>'
 };
@@ -53,7 +57,7 @@ export function initApp(c) {
   S.initStore(c.env.db);
   buildHeader(); buildMapTools();
   const host = document.body;
-  mountFleet(host, ctx, S); mountClients(host, ctx, S); mountStock(host, ctx, S); mountService(host, ctx, S); mountSettings(host, ctx, S);
+  mountFleet(host, ctx, S); mountClients(host, ctx, S); mountStock(host, ctx, S); mountService(host, ctx, S); mountSettings(host, ctx, S); mountAI(host, ctx, S);
   hooks.onView = onView;
   S.onData(() => { refreshBell(); refresh(); });
   S.newNoteListeners.add(n => { toast("Part used: " + (n.title || n.code), "ok"); });
@@ -62,7 +66,7 @@ export function initApp(c) {
   if (M.isConfigured()) M.init().then(() => { try { const g = sessionStorage.getItem("xelom.afterLogin"); if (g && M.isSignedIn()) { sessionStorage.removeItem("xelom.afterLogin"); ctx.setView(g); } } catch {} }).catch(e => console.warn("Microsoft 365:", e));
   if (!S.userName()) setTimeout(() => { /* ask once, politely, only when someone uses stock */ }, 0);
 }
-export function refresh() { const v = ctx && ctx.getView(); if (v === "fleet") renderFleet(); else if (v === "clients") renderClients(); else if (v === "stock") renderStock(); else if (v === "service") renderService(); else if (v === "settings") renderSettings(); }
+export function refresh() { const v = ctx && ctx.getView(); if (v === "fleet") renderFleet(); else if (v === "clients") renderClients(); else if (v === "stock") renderStock(); else if (v === "service") renderService(); else if (v === "settings") renderSettings(); else if (v === "ai") renderAI(); renderMapIssues(); }
 
 function buildHeader() {
   const h = document.createElement("header"); h.id = "appHeader";
@@ -74,6 +78,7 @@ function buildHeader() {
       <button data-go="clients">${ic("clients")}<span>Clients</span></button>
       <button data-go="stock">${ic("stock")}<span>Stock</span></button>
       <button data-go="service">${ic("service")}<span>Service</span></button>
+      <button data-go="ai">${ic("ai")}<span>AI</span></button>
     </nav>
     <div class="hdr-tools">
       <button class="hdr-btn" id="bellBtn" title="Notifications" aria-label="Notifications">${ic("bell")}<span id="bellCount" hidden></span></button>
@@ -108,6 +113,69 @@ function buildHeader() {
 }
 let lastPlan = "team";
 
+function renderMapIssues() {
+  const panel = $("#mapIssuesPanel");
+  if (!panel) return;
+  const status = $("#mapIssueStatus")?.value || "";
+  const priority = $("#mapIssuePriority")?.value || "";
+  let tickets = [];
+  try {
+    const cached = JSON.parse(localStorage.getItem("xelom.tickets.cache") || "null");
+    if (cached && Array.isArray(cached.rows)) {
+      const cols = new Map((cached.cols || []).map(c => [c.name, c]));
+      const mapping = (S.D.settings.tickets && S.D.settings.tickets.map) || {};
+      tickets = cached.rows.map(r => {
+        const f = r.fields || {};
+        const get = k => { const n = mapping[k]; return n ? (f[n] || "") : (f[k] || ""); };
+        return {
+          id: r.id, title: get("title") || f.Title || "(no title)",
+          machineSerial: get("machine"), status: get("status") || "",
+          priority: get("priority") || "", url: r.webUrl || ""
+        };
+      });
+    }
+  } catch {}
+
+  const tasks = C.allTasks().filter(t => C.isMachineType(t.type) && t.status !== "done");
+  const markerIssues = Object.values((window.__fleet && window.__fleet.allMarkersData) || {})
+    .filter(m => m.type === "groomer" && (m.data || {}).status === "Issue")
+    .map(m => ({ id: "marker_" + m.id, title: "Machine issue", machineSerial: (m.data || {}).serial || "", status: "open", priority: "high", markerId: m.id }));
+  const openTickets = tickets.filter(t => !/done|closed|resolved|complete|abgeschlossen/i.test(t.status));
+  const resolvedTickets = tickets.filter(t => /done|closed|resolved|complete|abgeschlossen/i.test(t.status));
+  const statusMatch = r => !status ||
+    (status === "planned" && (r.status === "planned" || /open|new/i.test(r.status))) ||
+    (status === "in_progress" && (r.status === "in_progress" || /progress|assigned/i.test(r.status))) ||
+    (status === "done" && (r.status === "done" || /done|closed|resolved|complete/i.test(r.status)));
+  const priorityMatch = r => !priority || String(r.priority || "").toLowerCase().includes(priority);
+  const combined = [...tasks, ...markerIssues, ...openTickets, ...resolvedTickets]
+    .filter(statusMatch).filter(priorityMatch);
+  const openCount = tasks.length + markerIssues.length + openTickets.length;
+  const doneCount = resolvedTickets.length;
+  $("#mapIssuesSummary").textContent = `${openCount} open · ${doneCount} resolved`;
+
+  const rows = combined.length ? combined.map(r => {
+    const isDone = r.status === "done" || /done|closed|resolved|complete/i.test(r.status);
+    const prio = String(r.priority || "normal").toLowerCase();
+    const badgeClass = isDone ? "ok" : prio === "high" ? "no" : prio === "low" ? "" : "warn";
+    const label = r.status === "in_progress" || /progress/i.test(r.status) ? "In progress" : isDone ? "Resolved" : "Open";
+    const serial = r.machineSerial || r.machineSerial || "";
+    const machine = serial ? `<span class="map-issue-machine">${esc(serial)}</span>` : "";
+    return `<button class="map-issue-row" data-marker="${esc(r.markerId || "")}" data-task="${esc(r.id || "")}">
+      <span class="map-issue-state ${badgeClass}"></span><span class="map-issue-copy"><b>${esc(r.title || "Issue")}</b><span>${machine}<span class="badge ${badgeClass}">${esc(label)}</span>${r.priority ? `<span class="badge">${esc(r.priority)}</span>` : ""}</span></span>
+    </button>`;
+  }).join("") : `<div class="map-issues-empty">No matching issues</div>`;
+  $("#mapIssuesList").innerHTML = rows;
+  panel.querySelectorAll(".map-issue-row").forEach(row => row.onclick = () => {
+    const markerId = row.dataset.marker;
+    if (markerId && ctx.env.openPopup) ctx.env.openPopup(markerId);
+    else if (row.dataset.task) {
+      const task = C.getTask(row.dataset.task);
+      if (task && ctx.UI && ctx.UI.openTaskDialog) ctx.UI.openTaskDialog(task);
+      else ctx.setView("service");
+    }
+  });
+}
+
 function buildMapTools() {
   const tools = document.createElement("div"); tools.id = "mapTools";
   const search = document.createElement("div"); search.className = "map-search";
@@ -118,7 +186,16 @@ function buildMapTools() {
   const lb = $("#layersBtn"); if (lb) lb.innerHTML = ic("layers");
   const add = document.createElement("button"); add.className = "ctl-btn"; add.id = "addMarkerBtn"; add.title = "Add marker (drag onto map)"; add.innerHTML = ic("plus");
   add.onclick = () => { toolbar.classList.toggle("open"); add.classList.toggle("active", toolbar.classList.contains("open")); };
+  const issues = document.createElement("button"); issues.className = "ctl-btn"; issues.id = "mapIssuesBtn"; issues.title = "Open issues"; issues.innerHTML = ic("ticket");
+  issues.onclick = () => { const p = $("#mapIssuesPanel"); if (!p) return; p.hidden = !p.hidden; issues.classList.toggle("active", !p.hidden); if (!p.hidden) renderMapIssues(); };
+  const issuePanel = document.createElement("aside"); issuePanel.id = "mapIssuesPanel"; issuePanel.className = "map-issues-panel"; issuePanel.hidden = true;
+  issuePanel.innerHTML = `<div class="map-issues-head"><div><b>Open issues</b><span id="mapIssuesSummary" class="muted"></span></div><button class="map-issues-close" aria-label="Close">×</button></div>
+    <div class="map-issues-filters"><select id="mapIssueStatus"><option value="">All statuses</option><option value="planned">Open</option><option value="in_progress">In progress</option><option value="done">Resolved</option></select><select id="mapIssuePriority"><option value="">All priorities</option><option value="high">High</option><option value="normal">Normal</option><option value="low">Low</option></select></div><div id="mapIssuesList"></div>`;
+  document.body.append(issuePanel);
+  issuePanel.querySelector(".map-issues-close").onclick = () => { issuePanel.hidden = true; issues.classList.remove("active"); };
+  ["mapIssueStatus", "mapIssuePriority"].forEach(id => issuePanel.querySelector("#" + id).addEventListener("change", renderMapIssues));
   const row = document.createElement("div"); row.className = "topbar"; row.append(add); if (topbar) { [...topbar.children].forEach(c => row.append(c)); topbar.remove(); }
+  row.insertBefore(issues, row.firstChild);
   const tt = document.createElement("div"); tt.className = "toolbar-title"; tt.textContent = "Drag onto map"; toolbar.prepend(tt);
   ctl.append(row, toolbar); tools.append(search, ctl); document.body.append(tools);
   document.body.dataset.view = "map";
@@ -129,8 +206,8 @@ function onView(v) {
   document.body.dataset.view = ["team", "machines", "hotline"].includes(v) ? "plan" : v;
   const g = ["team", "machines", "hotline"].includes(v) ? "plan" : v;
   document.querySelectorAll("#appNav button").forEach(b => b.classList.toggle("active", b.dataset.go === g));
-  ["fleet", "clients", "stock", "service", "settings"].forEach(k => { const el = $("#xv-" + k); if (el) el.hidden = k !== v; });
-  if (v === "fleet") renderFleet(); else if (v === "clients") renderClients(); else if (v === "stock") renderStock(); else if (v === "service") renderService(); else if (v === "settings") renderSettings();
+  ["fleet", "clients", "stock", "service", "settings", "ai"].forEach(k => { const el = $("#xv-" + k); if (el) el.hidden = k !== v; });
+  if (v === "fleet") renderFleet(); else if (v === "clients") renderClients(); else if (v === "stock") renderStock(); else if (v === "service") renderService(); else if (v === "settings") renderSettings(); else if (v === "ai") renderAI();
   if (v === "map") setTimeout(() => { ctx.env.map.invalidateSize(); ctx.env.updateIcons && ctx.env.updateIcons(); }, 80);
 }
 

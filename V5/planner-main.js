@@ -8,7 +8,7 @@ import { renderHotline, hotlineTitle, hotlineNav } from "./planner-hotline.js";
 import { openExportDialog } from "./planner-export.js";
 import { initApp, hooks } from "./app.js";
 const PLAN = ["team", "machines", "hotline"];
-const XV = ["fleet", "clients", "stock", "service", "settings"];
+const XV = ["fleet", "clients", "stock", "service", "settings", "ai"];
 const VIEWS = ["map", ...PLAN, ...XV];
 
 const esc = C.escapeHtml;
